@@ -25,22 +25,22 @@
               {{ expandedAccidentId === accident.id ? '收起详情' : '查看详情' }}
             </button>
             <button class="ai-button" @click="addToAIDialog(accident)">
-              添加到AI对话框
+              添加到 AI 对话框
             </button>
           </div>
         </div>
       </div>
       <div class="ai-dialog-container">
-        <h3>AI助手</h3>
+        <h3>AI 助手</h3>
         <div class="dialog-area">
           <div class="dialog-messages">
-            <div v-for="(message, index) in messages" :key="index" :class="['message', message.type]">
+            <div v-for="message in messages" :key="message.id" :class="['message', message.type]">
               <div class="message-header">
                 <span class="message-sender">{{ message.sender }}</span>
                 <span class="message-time">{{ message.time }}</span>
               </div>
               <div class="message-content">{{ message.content }}</div>
-              <div v-if="message.aiProcess" class="ai-process">
+              <div v-if="message.aiProcess && message.aiProcess.length > 0" class="ai-process">
                 <div class="process-step" v-for="(step, stepIndex) in message.aiProcess" :key="stepIndex">
                   <span class="step-number">{{ stepIndex + 1 }}</span>
                   <span class="step-content">{{ step }}</span>
@@ -75,15 +75,17 @@ import { ref, onMounted } from 'vue'
 const expandedAccidentId = ref(null)
 const messages = ref([
   {
+    id: 1,
     type: 'ai',
-    sender: 'AI助手',
-    content: '您好！我是事故应急响应系统的AI助手，随时为您提供帮助。',
+    sender: 'AI 助手',
+    content: '您好！我是事故应急响应系统的 AI 助手，随时为您提供帮助。',
     time: new Date().toLocaleTimeString(),
     aiProcess: [],
     solution: ''
   }
 ])
 const inputMessage = ref('')
+let messageIdCounter = 2
 
 // 模拟事故数据
 const accidents = ref([
@@ -127,10 +129,11 @@ const toggleDetails = (id) => {
   expandedAccidentId.value = expandedAccidentId.value === id ? null : id
 }
 
-// 添加到AI对话框
+// 添加到 AI 对话框
 const addToAIDialog = (accident) => {
   // 添加用户消息
   messages.value.push({
+    id: messageIdCounter++,
     type: 'user',
     sender: '用户',
     content: `事故信息：${accident.location}，${accident.type}，${accident.severityText}`,
@@ -139,11 +142,13 @@ const addToAIDialog = (accident) => {
     solution: ''
   })
   
-  // 模拟AI思考过程
+  // 模拟 AI 思考过程
   setTimeout(() => {
+    const aiMessageId = messageIdCounter++
     const aiMessage = {
+      id: aiMessageId,
       type: 'ai',
-      sender: 'AI助手',
+      sender: 'AI 助手',
       content: '正在分析事故数据...',
       time: new Date().toLocaleTimeString(),
       aiProcess: [
@@ -156,10 +161,19 @@ const addToAIDialog = (accident) => {
     }
     messages.value.push(aiMessage)
     
-    // 模拟AI生成解决方案
+    // 模拟 AI 生成解决方案 - 使用$forceUpdate 确保响应式更新
     setTimeout(() => {
-      aiMessage.content = '分析完成，已生成解决方案'
-      aiMessage.solution = `针对${accident.location}的${accident.type}事故，建议采取以下措施：\n1. 派遣${accident.severity === 'high' ? '紧急救援' : accident.severity === 'medium' ? '快速响应' : '常规'}团队前往现场\n2. 协调附近${accident.severity === 'high' ? '3' : accident.severity === 'medium' ? '2' : '1'}架无人机进行现场监测\n3. ${accident.type === '车辆碰撞' ? '联系医疗急救' : accident.type === '车辆抛锚' ? '联系拖车服务' : '疏导交通'}\n4. 建立临时指挥中心，实时监控现场情况`
+      const solutionText = `针对${accident.location}的${accident.type}事故，建议采取以下措施：\n1. 派遣${accident.severity === 'high' ? '紧急救援' : accident.severity === 'medium' ? '快速响应' : '常规'}团队前往现场\n2. 协调附近${accident.severity === 'high' ? '3' : accident.severity === 'medium' ? '2' : '1'}架无人机进行现场监测\n3. ${accident.type === '车辆碰撞' ? '联系医疗急救' : accident.type === '车辆抛锚' ? '联系拖车服务' : '疏导交通'}\n4. 建立临时指挥中心，实时监控现场情况`
+      
+      // 找到并更新这条消息
+      const messageIndex = messages.value.findIndex(msg => msg.id === aiMessageId)
+      if (messageIndex !== -1) {
+        messages.value[messageIndex] = {
+          ...messages.value[messageIndex],
+          content: '分析完成，已生成解决方案',
+          solution: solutionText
+        }
+      }
     }, 2000)
   }, 1000)
 }
@@ -170,6 +184,7 @@ const sendMessage = () => {
   
   // 添加用户消息
   messages.value.push({
+    id: messageIdCounter++,
     type: 'user',
     sender: '用户',
     content: inputMessage.value,
@@ -181,11 +196,12 @@ const sendMessage = () => {
   const userMessage = inputMessage.value
   inputMessage.value = ''
   
-  // 模拟AI回复
+  // 模拟 AI 回复
   setTimeout(() => {
     messages.value.push({
+      id: messageIdCounter++,
       type: 'ai',
-      sender: 'AI助手',
+      sender: 'AI 助手',
       content: `我收到了您的消息：${userMessage}。请问有什么可以帮助您的？`,
       time: new Date().toLocaleTimeString(),
       aiProcess: [],
@@ -198,6 +214,7 @@ const sendMessage = () => {
 const applySolution = (solution) => {
   // 模拟应用解决方案
   messages.value.push({
+    id: messageIdCounter++,
     type: 'system',
     sender: '系统',
     content: '解决方案已应用，正在下达至现场无人机执行...',
@@ -208,6 +225,7 @@ const applySolution = (solution) => {
   
   setTimeout(() => {
     messages.value.push({
+      id: messageIdCounter++,
       type: 'system',
       sender: '系统',
       content: '解决方案已成功下达至现场无人机，无人机正在执行任务。',
@@ -217,6 +235,7 @@ const applySolution = (solution) => {
     })
   }, 2000)
 }
+
 </script>
 
 <style scoped>
