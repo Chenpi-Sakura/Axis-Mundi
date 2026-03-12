@@ -77,8 +77,8 @@ const messages = ref([
   {
     id: 1,
     type: 'ai',
-    sender: 'AI 助手',
-    content: '您好！我是事故应急响应系统的 AI 助手，随时为您提供帮助。',
+    sender: 'AI 辅助决策助手',
+    content: '您好！我是事故应急响应系统的 AI 辅助决策助手，随时为您提供帮助。',
     time: new Date().toLocaleTimeString(),
     aiProcess: [],
     solution: ''
@@ -134,8 +134,8 @@ const addToAIDialog = (accident) => {
   // 添加用户消息
   messages.value.push({
     id: messageIdCounter++,
-    type: 'user',
-    sender: '用户',
+    type: 'ai',
+    sender: '辅助决策助手',
     content: `事故信息：${accident.location}，${accident.type}，${accident.severityText}`,
     time: new Date().toLocaleTimeString(),
     aiProcess: [],
@@ -148,7 +148,7 @@ const addToAIDialog = (accident) => {
     const aiMessage = {
       id: aiMessageId,
       type: 'ai',
-      sender: 'AI 助手',
+      sender: 'AI 辅助决策助手',
       content: '正在分析事故数据...',
       time: new Date().toLocaleTimeString(),
       aiProcess: [
@@ -201,7 +201,7 @@ const sendMessage = () => {
     messages.value.push({
       id: messageIdCounter++,
       type: 'ai',
-      sender: 'AI 助手',
+      sender: 'AI 辅助决策助手',
       content: `我收到了您的消息：${userMessage}。请问有什么可以帮助您的？`,
       time: new Date().toLocaleTimeString(),
       aiProcess: [],
