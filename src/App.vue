@@ -5,25 +5,15 @@
 </template>
 
 <script setup>
+import { onMounted, onUnmounted } from 'vue'
 import Layout from './components/Layout.vue'
-// App.vue 作为路由容器
+import { startUavPolling, stopUavPolling } from './stores/uavStore'
+
+onMounted(() => {
+  startUavPolling()
+})
+
+onUnmounted(() => {
+  stopUavPolling()
+})
 </script>
-
-<style>
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-body {
-  font-family: Arial, sans-serif;
-  background-color: #f0f4f8;
-}
-
-#app {
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
-}
-</style>

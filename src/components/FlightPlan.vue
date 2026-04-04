@@ -1,407 +1,398 @@
 <template>
-  <div class="flight-plan-container">
-    <h2>飞行规划</h2>
-    <div class="search-area">
-      <input 
-        type="text" 
-        v-model="searchQuery" 
-        placeholder="搜索无人机编号..."
-        class="search-input"
-      >
+  <div class="flight-plan-page">
+    <div class="page-header">
+      <div>
+        <h2>飞行规划</h2>
+        <p>这里展示本地 JSON 轮询得到的实时无人机机群状态，可直接跳转到地图或交给 AI 分析。</p>
+      </div>
+      <button class="primary-button" @click="askFleetToAi">请 AI 评估机群</button>
     </div>
-    <div class="drone-list">
-      <div 
-        v-for="drone in filteredDrones" 
-        :key="drone.id" 
-        class="drone-card"
-      >
-        <div class="drone-header">
-          <div class="drone-id">无人机 {{ drone.id }}</div>
-          <div :class="['drone-status', drone.status]">{{ drone.statusText }}</div>
-        </div>
-        <div class="drone-info">
-          <p><strong>位置：</strong>{{ drone.location }}</p>
-          <p><strong>航线：</strong>{{ drone.route }}</p>
-          <p><strong>播报文字：</strong>{{ drone.announcement }}</p>
-          <p v-if="drone.accidentId"><strong>处理事故：</strong>事故 {{ drone.accidentId }}</p>
-        </div>
-        <div class="drone-actions">
-          <button class="edit-button" @click="editDrone(drone)">编辑</button>
-          <button 
-            :class="['status-button', drone.enabled ? 'enabled' : 'disabled']" 
-            @click="toggleEnable(drone)"
-          >
-            {{ drone.enabled ? '停用' : '启用' }}
-          </button>
-        </div>
+
+    <div class="summary-grid">
+      <div class="summary-card">
+        <span>在线无人机</span>
+        <strong>{{ uavSummary.total }}</strong>
+      </div>
+      <div class="summary-card">
+        <span>任务执行中</span>
+        <strong>{{ uavSummary.missionCounts.mission }}</strong>
+      </div>
+      <div class="summary-card">
+        <span>低电量</span>
+        <strong>{{ uavSummary.lowBatteryCount }}</strong>
+      </div>
+      <div class="summary-card">
+        <span>平均电量</span>
+        <strong>{{ uavSummary.averageBattery }}%</strong>
       </div>
     </div>
-    
-    <!-- 编辑对话框 -->
-    <div v-if="editingDrone" class="edit-dialog">
-      <div class="dialog-content">
-        <h3>编辑无人机</h3>
-        <div class="form-group">
-          <label>无人机编号：</label>
-          <input type="text" v-model="editingDrone.id" disabled>
+
+    <div class="toolbar">
+      <input v-model="searchQuery" type="text" placeholder="搜索编号、型号或识别标签">
+      <select v-model="stateFilter">
+        <option value="all">全部状态</option>
+        <option value="standby">待命</option>
+        <option value="mission">任务执行</option>
+        <option value="returning">返航</option>
+        <option value="landing">降落</option>
+      </select>
+      <span class="toolbar-note">{{ toolbarNote }}</span>
+    </div>
+
+    <div v-if="uavState.error" class="error-card">{{ uavState.error }}</div>
+
+    <div class="uav-grid">
+      <article v-for="uav in filteredUavs" :key="uav.uav_id" class="uav-card">
+        <div class="card-header">
+          <div>
+            <h3>{{ uav.uav_id }}</h3>
+            <p>{{ uav.uav_model }}</p>
+          </div>
+          <span :class="['state-pill', uav.current_mission_state]">
+            {{ missionStateTextMap[uav.current_mission_state] }}
+          </span>
         </div>
-        <div class="form-group">
-          <label>位置：</label>
-          <input type="text" v-model="editingDrone.location">
+
+        <div class="telemetry-grid">
+          <div>
+            <span>实时位置</span>
+            <strong>{{ uav.longitude.toFixed(5) }}, {{ uav.latitude.toFixed(5) }}</strong>
+          </div>
+          <div>
+            <span>地速</span>
+            <strong>{{ uav.ground_speed.toFixed(1) }} m/s</strong>
+          </div>
+          <div>
+            <span>高度</span>
+            <strong>{{ uav.alt_relative.toFixed(1) }} m</strong>
+          </div>
+          <div>
+            <span>航向</span>
+            <strong>{{ uav.heading.toFixed(0) }}°</strong>
+          </div>
+          <div>
+            <span>电量</span>
+            <strong>{{ uav.battery_percent }}%</strong>
+          </div>
+          <div>
+            <span>链路质量</span>
+            <strong>{{ uav.link_quality }}%</strong>
+          </div>
+          <div>
+            <span>爬升率</span>
+            <strong>{{ uav.climb_rate.toFixed(1) }} m/s</strong>
+          </div>
+          <div>
+            <span>预估航时</span>
+            <strong>{{ uav.estimated_endurance.toFixed(1) }} min</strong>
+          </div>
         </div>
-        <div class="form-group">
-          <label>航线：</label>
-          <input type="text" v-model="editingDrone.route">
+
+        <div class="tag-list">
+          <span v-for="tag in uav.detected_tags" :key="tag">{{ tag }}</span>
         </div>
-        <div class="form-group">
-          <label>状态：</label>
-          <select v-model="editingDrone.status">
-            <option value="patrolling">巡逻中</option>
-            <option value="processing">事故处理中</option>
-            <option value="resting">休息中</option>
-          </select>
+
+        <div class="card-footer">
+          <div class="footer-note">算法版本：{{ uav.ai_modle }}</div>
+          <div class="card-actions">
+            <button class="ghost-button" @click="openOnMap(uav)">地图查看</button>
+            <button class="primary-button" @click="askUavToAi(uav)">交给 AI</button>
+          </div>
         </div>
-        <div class="form-group">
-          <label>播报文字：</label>
-          <input type="text" v-model="editingDrone.announcement">
-        </div>
-        <div class="form-actions">
-          <button class="save-button" @click="saveDrone">保存</button>
-          <button class="cancel-button" @click="cancelEdit">取消</button>
-        </div>
-      </div>
+      </article>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { setAirspaceLocation } from '../stores/airspaceStore'
+import { sendAiContext } from '../stores/aiStore'
+import { missionStateTextMap, selectUav, uavState, uavSummary } from '../stores/uavStore'
 
+const router = useRouter()
 const searchQuery = ref('')
-const editingDrone = ref(null)
+const stateFilter = ref('all')
 
-// 模拟无人机数据
-const drones = ref([
-  {
-    id: 1,
-    location: '成都市双流区机场路',
-    route: '机场路 → 航港路 → 天府大道',
-    status: 'patrolling',
-    statusText: '巡逻中',
-    announcement: '正在执行巡逻任务，请保持安全距离',
-    enabled: true,
-    accidentId: null
-  },
-  {
-    id: 2,
-    location: '成都市双流区天府大道南段',
-    route: '天府大道 → 剑南大道 → 机场路',
-    status: 'processing',
-    statusText: '事故处理中',
-    announcement: '正在处理事故，请注意避让',
-    enabled: true,
-    accidentId: 1
-  },
-  {
-    id: 3,
-    location: '成都市双流区国际机场',
-    route: '机场周边巡逻',
-    status: 'resting',
-    statusText: '休息中',
-    announcement: '待机中，随时准备执行任务',
-    enabled: true,
-    accidentId: null
-  },
-  {
-    id: 4,
-    location: '成都市双流区航港路',
-    route: '航港路 → 机场路 → 天府大道',
-    status: 'processing',
-    statusText: '事故处理中',
-    announcement: '正在处理事故，请注意避让',
-    enabled: true,
-    accidentId: 2
-  },
-  {
-    id: 5,
-    location: '成都市双流区剑南大道',
-    route: '剑南大道 → 天府大道 → 机场路',
-    status: 'patrolling',
-    statusText: '巡逻中',
-    announcement: '正在执行巡逻任务，请保持安全距离',
-    enabled: false,
-    accidentId: null
-  }
-])
+const filteredUavs = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase()
 
-// 过滤无人机列表
-const filteredDrones = computed(() => {
-  if (!searchQuery.value) {
-    return drones.value
-  }
-  return drones.value.filter(drone => 
-    drone.id.toString().includes(searchQuery.value)
-  )
+  return uavState.items.filter((uav) => {
+    const matchesQuery = !query || [
+      uav.uav_id,
+      uav.uav_model,
+      ...(uav.detected_tags || [])
+    ].some((value) => String(value).toLowerCase().includes(query))
+
+    const matchesState = stateFilter.value === 'all' || uav.current_mission_state === stateFilter.value
+
+    return matchesQuery && matchesState
+  })
 })
 
-// 编辑无人机
-const editDrone = (drone) => {
-  editingDrone.value = { ...drone }
-}
-
-// 保存无人机编辑
-const saveDrone = () => {
-  if (editingDrone.value) {
-    const index = drones.value.findIndex(d => d.id === editingDrone.value.id)
-    if (index !== -1) {
-      drones.value[index] = { ...editingDrone.value }
-    }
-    editingDrone.value = null
+const toolbarNote = computed(() => {
+  if (!uavState.lastUpdated) {
+    return '等待无人机数据...'
   }
+
+  const time = new Date(uavState.lastUpdated)
+  return Number.isNaN(time.getTime())
+    ? `最近更新：${uavState.lastUpdated}`
+    : `最近更新：${time.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+})
+
+function openOnMap(uav) {
+  selectUav(uav.uav_id)
+  setAirspaceLocation({
+    keyword: uav.uav_id,
+    address: `无人机型号 ${uav.uav_model}`,
+    district: missionStateTextMap[uav.current_mission_state],
+    adcode: '',
+    center: [uav.longitude, uav.latitude],
+    source: 'uav'
+  })
+  router.push('/')
 }
 
-// 取消编辑
-const cancelEdit = () => {
-  editingDrone.value = null
+function askUavToAi(uav) {
+  sendAiContext({
+    type: 'uav',
+    title: uav.uav_id,
+    prompt: [
+      `请评估无人机 ${uav.uav_id} 的当前任务状态。`,
+      `型号：${uav.uav_model}`,
+      `位置：${uav.longitude.toFixed(5)}, ${uav.latitude.toFixed(5)}`,
+      `状态：${missionStateTextMap[uav.current_mission_state]}，电量 ${uav.battery_percent}% ，链路质量 ${uav.link_quality}% 。`,
+      `识别标签：${uav.detected_tags.join('、') || '无'}`,
+      '请给出是否继续执行任务、是否需要返航以及风险提醒。'
+    ].join('\n')
+  })
 }
 
-// 切换启用/停用
-const toggleEnable = (drone) => {
-  drone.enabled = !drone.enabled
+function askFleetToAi() {
+  const missionStates = [
+    `在线无人机 ${uavSummary.value.total} 架`,
+    `任务执行 ${uavSummary.value.missionCounts.mission} 架`,
+    `返航 ${uavSummary.value.missionCounts.returning} 架`,
+    `低电量 ${uavSummary.value.lowBatteryCount} 架`,
+    `平均电量 ${uavSummary.value.averageBattery}%`
+  ].join('，')
+
+  sendAiContext({
+    type: 'platform',
+    title: '机群总览',
+    prompt: `请基于当前机群数据给出调度建议：${missionStates}。请指出可能的风险和优先调整对象。`
+  })
 }
 </script>
 
 <style scoped>
-.flight-plan-container {
-  width: 100%;
+.flight-plan-page {
   height: 100%;
-  padding: 20px;
-  background-color: #f0f4f8;
+  padding: 26px;
   overflow-y: auto;
 }
 
-h2 {
-  color: #1a365d;
-  margin-bottom: 20px;
-}
-
-.search-area {
-  margin-bottom: 20px;
-}
-
-.search-input {
-  width: 100%;
-  padding: 10px 15px;
-  border: 1px solid #d1d5db;
-  border-radius: 4px;
-  font-size: 14px;
-  outline: none;
-  transition: border-color 0.3s;
-}
-
-.search-input:focus {
-  border-color: #3b82f6;
-}
-
-.drone-list {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-
-.drone-card {
-  background-color: #ffffff;
-  border-radius: 8px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-  padding: 15px;
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.drone-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
-}
-
-.drone-header {
+.page-header,
+.toolbar,
+.card-header,
+.card-footer {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
+  gap: 16px;
 }
 
-.drone-id {
-  font-weight: bold;
-  font-size: 16px;
-  color: #1a365d;
+.page-header h2 {
+  font-size: 30px;
+  color: var(--text-main);
 }
 
-.drone-status {
-  padding: 4px 12px;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: bold;
+.page-header p {
+  margin-top: 8px;
+  color: var(--text-subtle);
 }
 
-.drone-status.patrolling {
-  background-color: #dcfce7;
-  color: #15803d;
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin: 22px 0;
 }
 
-.drone-status.processing {
-  background-color: #fee2e2;
-  color: #dc2626;
+.summary-card,
+.uav-card,
+.error-card {
+  padding: 18px;
+  border-radius: 22px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  box-shadow: var(--panel-shadow);
 }
 
-.drone-status.resting {
-  background-color: #fef3c7;
-  color: #d97706;
+.summary-card span,
+.telemetry-grid span,
+.footer-note,
+.toolbar-note,
+.card-header p {
+  color: var(--text-subtle);
+  font-size: 13px;
 }
 
-.drone-info {
-  margin-bottom: 15px;
-}
-
-.drone-info p {
-  margin: 5px 0;
-  color: #4b5563;
-}
-
-.drone-actions {
-  display: flex;
-  gap: 10px;
-}
-
-.edit-button {
-  padding: 8px 16px;
-  background-color: #3b82f6;
-  color: white;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 14px;
-  transition: background-color 0.3s;
-}
-
-.edit-button:hover {
-  background-color: #2563eb;
-}
-
-.status-button {
-  padding: 8px 16px;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 14px;
-  transition: background-color 0.3s;
-}
-
-.status-button.enabled {
-  background-color: #ef4444;
-  color: white;
-}
-
-.status-button.enabled:hover {
-  background-color: #dc2626;
-}
-
-.status-button.disabled {
-  background-color: #10b981;
-  color: white;
-}
-
-.status-button.disabled:hover {
-  background-color: #059669;
-}
-
-/* 编辑对话框 */
-.edit-dialog {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-}
-
-.dialog-content {
-  background-color: #ffffff;
-  border-radius: 8px;
-  padding: 20px;
-  width: 400px;
-  max-width: 90%;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-}
-
-.dialog-content h3 {
-  margin-bottom: 20px;
-  color: #1a365d;
-}
-
-.form-group {
-  margin-bottom: 15px;
-}
-
-.form-group label {
+.summary-card strong {
   display: block;
-  margin-bottom: 5px;
-  font-weight: bold;
-  color: #4b5563;
+  margin-top: 12px;
+  font-size: 28px;
+  color: var(--text-main);
 }
 
-.form-group input,
-.form-group select {
-  width: 100%;
+.toolbar {
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.toolbar input,
+.toolbar select {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--panel-border);
+}
+
+.toolbar input {
+  flex: 1;
+}
+
+.toolbar-note {
+  margin-left: auto;
+}
+
+.uav-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.card-header h3 {
+  font-size: 22px;
+  color: var(--text-main);
+}
+
+.state-pill {
+  display: inline-flex;
+  align-items: center;
+  height: fit-content;
   padding: 8px 12px;
-  border: 1px solid #d1d5db;
-  border-radius: 4px;
-  font-size: 14px;
-  outline: none;
-  transition: border-color 0.3s;
+  border-radius: 999px;
+  font-size: 12px;
 }
 
-.form-group input:focus,
-.form-group select:focus {
-  border-color: #3b82f6;
+.state-pill.standby {
+  background: rgba(137, 194, 217, 0.22);
+  color: var(--navy);
 }
 
-.form-actions {
+.state-pill.mission {
+  background: rgba(202, 242, 201, 0.72);
+  color: var(--navy);
+}
+
+.state-pill.returning {
+  background: rgba(137, 194, 217, 0.22);
+  color: var(--navy);
+}
+
+.state-pill.landing {
+  background: rgba(20, 50, 89, 0.12);
+  color: var(--navy);
+}
+
+.telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.telemetry-grid div {
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(248, 251, 255, 0.92);
+}
+
+.telemetry-grid strong {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-main);
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.tag-list span {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(137, 194, 217, 0.2);
+  color: var(--navy);
+  font-size: 12px;
+}
+
+.card-footer {
+  align-items: center;
+  margin-top: 16px;
+}
+
+.card-actions {
   display: flex;
   gap: 10px;
-  justify-content: flex-end;
-  margin-top: 20px;
 }
 
-.save-button {
-  padding: 8px 16px;
-  background-color: #3b82f6;
-  color: white;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 14px;
-  transition: background-color 0.3s;
+.primary-button,
+.ghost-button {
+  padding: 10px 14px;
+  border-radius: 14px;
 }
 
-.save-button:hover {
-  background-color: #2563eb;
+.primary-button {
+  background: var(--accent-gradient);
+  color: #ffffff;
 }
 
-.cancel-button {
-  padding: 8px 16px;
-  background-color: #f3f4f6;
-  color: #374151;
-  border: 1px solid #d1d5db;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 14px;
-  transition: background-color 0.3s;
+.ghost-button {
+  background: rgba(16, 35, 63, 0.06);
+  color: var(--text-main);
 }
 
-.cancel-button:hover {
-  background-color: #e5e7eb;
+.error-card {
+  margin-bottom: 16px;
+  color: var(--danger);
+}
+
+@media screen and (max-width: 1100px) {
+  .uav-grid,
+  .summary-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media screen and (max-width: 720px) {
+  .flight-plan-page {
+    padding: 18px;
+  }
+
+  .page-header,
+  .toolbar,
+  .card-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .telemetry-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

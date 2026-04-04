@@ -3,6 +3,7 @@ import AirspaceQuery from '../components/AirspaceQuery.vue'
 import FlightPlan from '../components/FlightPlan.vue'
 import AccidentWarning from '../components/AccidentWarning.vue'
 import DataCenter from '../components/DataCenter.vue'
+import NoFlyZoneManager from '../components/NoFlyZoneManager.vue'
 
 const routes = [
   {
@@ -24,6 +25,11 @@ const routes = [
     path: '/data-center',
     name: 'DataCenter',
     component: DataCenter
+  },
+  {
+    path: '/no-fly-zones',
+    name: 'NoFlyZoneManager',
+    component: NoFlyZoneManager
   }
 ]
 
