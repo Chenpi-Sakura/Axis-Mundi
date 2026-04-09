@@ -6,7 +6,8 @@ const DEFAULT_PLUGINS = [
   'AMap.Geocoder',
   'AMap.PlaceSearch',
   'AMap.MouseTool',
-  'AMap.PolygonEditor'
+  'AMap.PolygonEditor',
+  'AMap.Buildings'
 ]
 
 let amapPromise = null
@@ -74,14 +75,24 @@ export function loadAmap(plugins = DEFAULT_PLUGINS) {
 export function createAmap(container, AMap, options = {}) {
   return new AMap.Map(container, {
     center: [104.0668, 30.5728],
-    zoom: 13,
+    zoom: 14,
     pitch: 0,
     rotation: 0,
-    mapStyle: 'amap://styles/whitesmoke',
+    mapStyle: 'amap://styles/normal',
     viewMode: '3D',
     resizeEnable: true,
     ...options
   })
+}
+
+export function addBuildingsLayer(map, AMap) {
+  const buildings = new AMap.Buildings({
+    zIndex: 10,
+    opacity: 0.95,
+    order: 1
+  })
+  map.add(buildings)
+  return buildings
 }
 
 export function normalizeLngLat(point) {

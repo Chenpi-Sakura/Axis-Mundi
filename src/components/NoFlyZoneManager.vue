@@ -113,7 +113,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { createAmap, loadAmap, polygonPathToArray } from '../services/amap'
+import { addBuildingsLayer, createAmap, loadAmap, polygonPathToArray } from '../services/amap'
 import { zoneLevelOptions, zoneLevelTextMap } from '../mock/noFlyZones'
 import {
   addNoFlyZone,
@@ -217,6 +217,7 @@ async function initMap() {
     map.addControl(new AMapApi.ToolBar({ position: 'RB' }))
     map.addControl(new AMapApi.ControlBar({ position: 'RB', showZoomBar: false }))
     map.setBounds(new AMapApi.Bounds([103.95, 30.48], [104.18, 30.66]), true)
+    addBuildingsLayer(map, AMapApi)
 
     syncZonePolygons()
   } catch (error) {

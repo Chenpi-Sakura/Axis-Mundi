@@ -145,7 +145,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { createAmap, loadAmap, normalizeLngLat } from '../services/amap'
+import { addBuildingsLayer, createAmap, loadAmap, normalizeLngLat } from '../services/amap'
 import {
   airspaceAssessment,
   airspaceState,
@@ -269,6 +269,7 @@ async function initMap() {
     map.addControl(new AMapApi.ToolBar({ position: 'RB' }))
     map.addControl(new AMapApi.ControlBar({ position: 'RB', showZoomBar: false }))
     map.setBounds(new AMapApi.Bounds([103.95, 30.48], [104.18, 30.66]), true)
+    addBuildingsLayer(map, AMapApi)
 
     geocoder = new AMapApi.Geocoder({ city: '全国' })
     placeSearch = new AMapApi.PlaceSearch({
