@@ -42,6 +42,9 @@ export function loadAmap(plugins = DEFAULT_PLUGINS) {
   }
 
   if (!amapPromise) {
+    window._AMapSecurityConfig = {
+      securityJsCode: '845a83c570897b2cb59ca11fd2647b0c'
+    }
     amapPromise = new Promise((resolve, reject) => {
       const existingScript = document.querySelector('script[data-amap-loader="true"]')
 
