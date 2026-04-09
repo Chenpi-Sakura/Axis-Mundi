@@ -18,9 +18,6 @@
         </form>
 
         <div class="search-actions">
-          <button class="ghost-button" type="button" @click="goToNoFlyZones">
-            禁飞管理
-          </button>
           <button
             v-if="airspaceState.location"
             class="ghost-button"
@@ -41,7 +38,7 @@
 
         <p v-if="mapError" class="error-text">{{ mapError }}</p>
         <p v-else-if="airspaceState.error" class="error-text">{{ airspaceState.error }}</p>
-        <p v-else class="hint-text">支持学校、地标和 POI 搜索，搜索后会在地图上标注位置并展示当前空域状态。</p>
+        
 
         <div v-if="showSearchDetails && airspaceState.location" class="search-details">
           <div class="details-header">
@@ -450,11 +447,20 @@ function focusUav(uav) {
 
 function searchByPlace(keyword) {
   if (!placeSearch) {
+    console.warn('[搜索] PlaceSearch 未初始化')
     return Promise.resolve(null)
   }
 
   return new Promise((resolve) => {
+    console.log('[搜索] 开始 PlaceSearch 查询:', keyword)
+    const timeoutId = setTimeout(() => {
+      console.warn('[搜索] PlaceSearch 超时，强制结束')
+      resolve(null)
+    }, 5000)
+
     placeSearch.search(keyword, (status, result) => {
+      clearTimeout(timeoutId)
+      console.log('[搜索] PlaceSearch 响应:', status, result)
       if (status !== 'complete' || !result?.poiList?.pois?.length) {
         resolve(null)
         return
@@ -480,11 +486,20 @@ function searchByPlace(keyword) {
 
 function searchByGeocode(keyword) {
   if (!geocoder) {
+    console.warn('[搜索] Geocoder 未初始化')
     return Promise.resolve(null)
   }
 
   return new Promise((resolve) => {
+    console.log('[搜索] 开始 Geocoder 查询:', keyword)
+    const timeoutId = setTimeout(() => {
+      console.warn('[搜索] Geocoder 超时，强制结束')
+      resolve(null)
+    }, 5000)
+
     geocoder.getLocation(keyword, (status, result) => {
+      clearTimeout(timeoutId)
+      console.log('[搜索] Geocoder 响应:', status, result)
       if (status !== 'complete' || !result?.geocodes?.length) {
         resolve(null)
         return
@@ -534,10 +549,12 @@ async function handleSearch() {
   setAirspaceError('')
 
   try {
+    console.log('[搜索] 开始搜索:', keyword, { placeSearch: !!placeSearch, geocoder: !!geocoder })
     const location = await Promise.race([
       resolveSearchResult(keyword),
       waitForTimeout('搜索超时，请稍后重试或换一个关键词。')
     ])
+    console.log('[搜索] 完成，结果:', location)
 
     if (!location) {
       throw new Error('未找到该地点，请尝试更完整的名称，例如学校全称或具体地标。')
@@ -550,6 +567,7 @@ async function handleSearch() {
       map.setZoomAndCenter(15, location.center)
     }
   } catch (error) {
+    console.error('[搜索] 异常:', error)
     setAirspaceError(error instanceof Error ? error.message : '搜索失败，请稍后重试。')
   } finally {
     setAirspaceLoading(false)
