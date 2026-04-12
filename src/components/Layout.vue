@@ -69,7 +69,7 @@ const navigationItems = [
     description: '查看事件并发给全局 AI'
   },
   {
-    path: '/data-center',
+ path: '/data-center',
     label: '数据中心',
     description: '平台概览与历史统计看板'
   },

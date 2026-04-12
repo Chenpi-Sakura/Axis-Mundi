@@ -98,7 +98,7 @@
         <div class="panel-header">
           <div>
             <h3>实时无人机</h3>
-            <p>JSON 轮询中：{{ uavSummary.total }} 架在线</p>
+            <p>{{ uavSummary.total }} 架在线</p>
           </div>
           <div class="panel-actions">
             <span class="live-chip">{{ latestUavText }}</span>
@@ -108,7 +108,7 @@
           </div>
         </div>
 
-        <div v-if="!isUavPanelCollapsed" class="uav-body">
+        <div class="uav-body" :class="{ expanded: !isUavPanelCollapsed }">
           <div class="uav-list">
             <button
               v-for="uav in nearestUavs"
@@ -626,6 +626,7 @@ function goToNoFlyZones() {
   left: 24px;
   width: min(540px, calc(100% - 48px));
   padding: 14px;
+  transition: left 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .search-form {
@@ -726,41 +727,16 @@ function goToNoFlyZones() {
   background: rgba(202, 242, 201, 0.72);
 }
 
-.assessment-card {
-  padding: 12px 14px;
+.selected-uav-card {
+  padding: 12px;
   border-radius: 18px;
-}
-
-.assessment-card.safe {
-  background: rgba(202, 242, 201, 0.74);
-}
-
-.assessment-card.notice,
-.assessment-card.warning {
-  background: rgba(137, 194, 217, 0.24);
-}
-
-.assessment-card.danger {
-  background: rgba(20, 50, 89, 0.1);
-}
-
-.assessment-card p {
-  font-size: 13px;
-  color: var(--text-main);
-  line-height: 1.6;
-}
-
-.weather-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  background: rgba(248, 251, 255, 0.96);
 }
 
 .weather-grid div,
 .weather-advice,
-.selected-uav-card,
 .zone-item,
-.uav-item {
+.selected-uav-card {
   padding: 12px;
   border-radius: 18px;
   background: rgba(248, 251, 255, 0.96);
@@ -811,13 +787,14 @@ function goToNoFlyZones() {
 
 .uav-panel {
   right: 24px;
-  bottom: 64px;
-  width: 330px;
+  bottom: 90px;
+  width: 380px;
   padding: 18px;
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .uav-panel.collapsed {
-  width: 260px;
+  width: 280px;
 }
 
 .panel-header,
@@ -839,18 +816,46 @@ function goToNoFlyZones() {
 }
 
 .uav-body {
-  margin-top: 14px;
+  margin-top: 20px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.uav-body.expanded {
+  max-height: 600px;
 }
 
 .uav-item {
   width: 100%;
   text-align: left;
   align-items: center;
+  padding: 12px 16px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: rgba(248, 251, 255, 0.96);
+  transition: all 0.2s ease;
+}
+
+.uav-item div {
+  flex: 1;
+  min-width: 0;
+}
+
+.uav-item div strong,
+.uav-item div span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uav-item:hover {
+  background: rgba(137, 194, 217, 0.25);
 }
 
 .uav-item.active {
-  border: 1px solid rgba(48, 113, 242, 0.24);
-  box-shadow: 0 12px 18px rgba(20, 50, 89, 0.08);
+  background: rgba(48, 113, 242, 0.12);
+  border: 1px solid rgba(48, 113, 242, 0.3);
 }
 
 .selected-uav-card {
