@@ -9,8 +9,10 @@
       class="panel"
       :style="panelStyle"
       :class="{ 'is-resizing': isResizing }"
+      ref="panelRef"
     >
-      <div class="panel-header">
+      <!-- 面板头部 - 可拖动 -->
+      <div class="panel-header draggable" @mousedown="startDrag">
         <div>
           <h3>天枢 Copilot</h3>
           <p v-if="aiState.streaming" class="streaming-indicator">
@@ -58,10 +60,10 @@
         </div>
       </div>
 
+      <!-- 左侧边缘拖拽调整器 -->
+      <div class="resize-handle resize-left" @mousedown.stop="startResizeWidth($event)"></div>
       <!-- 底部边缘拖拽调整器 -->
-      <div class="resize-handle resize-bottom" @mousedown="startResize"></div>
-      <!-- 右下角拖拽调整器 -->
-      <div class="resize-handle resize-corner" @mousedown.stop="startCornerResize"></div>
+      <div class="resize-handle resize-bottom" @mousedown.stop="startResizeHeight($event)"></div>
     </aside>
   </div>
 </template>
@@ -93,6 +95,7 @@ const contextTextMap = {
 const draft = ref('')
 const messageContainer = ref(null)
 const shellRef = ref(null)
+const panelRef = ref(null)
 
 // 面板尺寸控制
 const panelWidth = ref(360)
@@ -102,18 +105,35 @@ const maxWidth = 700
 const minHeight = 400
 const maxHeight = 850
 
+// 面板位置控制
+const panelRight = ref(24)
+const panelTop = ref(78)
+
 // 拖拽状态
 const isResizing = ref(false)
-const resizeMode = ref('')  // 'height' | 'corner'
+const isDragging = ref(false)
+const resizeMode = ref('')  // 'height' | 'width-left'
 
-// 初始位置（固定在右侧）
+// 初始值
 const initialMouseX = ref(0)
 const initialMouseY = ref(0)
 const initialWidth = ref(0)
 const initialHeight = ref(0)
+const initialRight = ref(0)
+const initialTop = ref(0)
 
 // 存储用户偏好
 const STORAGE_KEY = 'ai-panel-prefs'
+
+// 计算最大尺寸（基于窗口大小）
+function getMaxDimensions() {
+  const viewportWidth = window.innerWidth
+  const viewportHeight = window.innerHeight
+  return {
+    maxWidth: Math.min(700, viewportWidth - 48),
+    maxHeight: Math.min(850, viewportHeight - 96)
+  }
+}
 
 // 从 localStorage 恢复用户偏好
 onMounted(() => {
@@ -121,29 +141,56 @@ onMounted(() => {
   if (saved) {
     try {
       const prefs = JSON.parse(saved)
+      const maxDims = getMaxDimensions()
       if (prefs.width && prefs.height) {
-        panelWidth.value = Math.max(minWidth, Math.min(maxWidth, prefs.width))
-        panelHeight.value = Math.max(minHeight, Math.min(maxHeight, prefs.height))
+        panelWidth.value = Math.max(minWidth, Math.min(maxDims.maxWidth, prefs.width))
+        panelHeight.value = Math.max(minHeight, Math.min(maxDims.maxHeight, prefs.height))
+      }
+      if (prefs.right !== undefined) {
+        panelRight.value = Math.max(0, Math.min(window.innerWidth - panelWidth.value - 24, prefs.right))
+      }
+      if (prefs.top !== undefined) {
+        panelTop.value = Math.max(54, Math.min(window.innerHeight - 100, prefs.top))
       }
     } catch (e) {
       console.warn('恢复面板尺寸失败:', e)
     }
   }
 
+  // 监听窗口大小变化
+  window.addEventListener('resize', handleWindowResize)
+  
   // 监听全局鼠标事件
   document.addEventListener('mousemove', handleMouseMove)
-  document.addEventListener('mouseup', stopResize)
+  document.addEventListener('mouseup', stopInteraction)
 })
 
 onUnmounted(() => {
+  window.removeEventListener('resize', handleWindowResize)
   document.removeEventListener('mousemove', handleMouseMove)
-  document.removeEventListener('mouseup', stopResize)
+  document.removeEventListener('mouseup', stopInteraction)
 })
 
 const panelStyle = computed(() => ({
   width: `${panelWidth.value}px`,
-  height: `${panelHeight.value}px`
+  height: `${panelHeight.value}px`,
+  right: `${panelRight.value}px`,
+  top: `${panelTop.value}px`
 }))
+
+// 处理窗口大小变化
+function handleWindowResize() {
+  const maxDims = getMaxDimensions()
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  // 确保面板不超出窗口
+  panelWidth.value = Math.min(panelWidth.value, maxDims.maxWidth)
+  panelHeight.value = Math.min(panelHeight.value, maxDims.maxHeight)
+  
+  // 确保位置合理
+  panelRight.value = Math.max(0, Math.min(vw - panelWidth.value - 24, panelRight.value))
+  panelTop.value = Math.max(54, Math.min(vh - panelHeight.value - 24, panelTop.value))
+}
 
 // Markdown 渲染
 function renderMarkdown(content) {
@@ -192,8 +239,22 @@ function handleKeydown(event) {
   }
 }
 
+// ========== 面板拖动 ==========
+function startDrag(event) {
+  // 忽略点击关闭按钮
+  if (event.target.closest('.icon-button')) return
+  
+  isDragging.value = true
+  initialMouseX.value = event.clientX
+  initialMouseY.value = event.clientY
+  initialRight.value = panelRight.value
+  initialTop.value = panelTop.value
+  event.preventDefault()
+}
+
 // ========== 大小调节 ==========
-function startResize(event) {
+// 底部边缘 - 只调整高度
+function startResizeHeight(event) {
   isResizing.value = true
   resizeMode.value = 'height'
   initialMouseY.value = event.clientY
@@ -201,40 +262,58 @@ function startResize(event) {
   event.preventDefault()
 }
 
-function startCornerResize(event) {
+// 左侧边缘 - 调整宽度
+function startResizeWidth(event) {
   isResizing.value = true
-  resizeMode.value = 'corner'
+  resizeMode.value = 'width-left'
   initialMouseX.value = event.clientX
-  initialMouseY.value = event.clientY
   initialWidth.value = panelWidth.value
-  initialHeight.value = panelHeight.value
   event.preventDefault()
 }
 
 function handleMouseMove(event) {
-  if (!isResizing.value) return
-
-  if (resizeMode.value === 'height') {
-    // 只调整高度
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  
+  if (isDragging.value) {
+    // 拖动面板
+    const deltaX = initialMouseX.value - event.clientX
     const deltaY = event.clientY - initialMouseY.value
-    panelHeight.value = Math.max(minHeight, Math.min(maxHeight, initialHeight.value + deltaY))
-  } else if (resizeMode.value === 'corner') {
-    // 同时调整宽度和高度
-    const deltaX = event.clientX - initialMouseX.value
-    const deltaY = event.clientY - initialMouseY.value
-    panelWidth.value = Math.max(minWidth, Math.min(maxWidth, initialWidth.value + deltaX))
-    panelHeight.value = Math.max(minHeight, Math.min(maxHeight, initialHeight.value + deltaY))
+    
+    const newRight = Math.max(0, Math.min(vw - panelWidth.value - 24, initialRight.value + deltaX))
+    const newTop = Math.max(54, Math.min(vh - panelHeight.value - 24, initialTop.value + deltaY))
+    
+    panelRight.value = newRight
+    panelTop.value = newTop
+  } else if (isResizing.value) {
+    const maxDims = getMaxDimensions()
+    
+    if (resizeMode.value === 'height') {
+      // 只调整高度（底部边缘）
+      const deltaY = event.clientY - initialMouseY.value
+      panelHeight.value = Math.max(minHeight, Math.min(maxDims.maxHeight, initialHeight.value + deltaY))
+    } else if (resizeMode.value === 'width-left') {
+      // 左侧边缘 - 调整宽度，右侧不动
+      // 鼠标向右移动 -> 宽度减小，左边缘向右移，right不动
+      // 鼠标向左移动 -> 宽度增加，左边缘向左移，right不动
+      const deltaX = initialMouseX.value - event.clientX
+      const newWidth = Math.max(minWidth, Math.min(maxDims.maxWidth, initialWidth.value + deltaX))
+      panelWidth.value = newWidth
+    }
   }
 }
 
-function stopResize() {
-  if (isResizing.value) {
+function stopInteraction() {
+  if (isDragging.value || isResizing.value) {
+    isDragging.value = false
     isResizing.value = false
     resizeMode.value = ''
     // 保存用户偏好
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       width: panelWidth.value,
-      height: panelHeight.value
+      height: panelHeight.value,
+      right: panelRight.value,
+      top: panelTop.value
     }))
   }
 }
@@ -272,8 +351,6 @@ function stopResize() {
 
 .panel {
   position: absolute;
-  right: 0;
-  top: 54px;
   border: 1px solid rgba(109, 144, 201, 0.28);
   border-radius: 24px;
   background: rgba(255, 255, 255, 0.97);
@@ -287,7 +364,6 @@ function stopResize() {
 
 .panel.is-resizing {
   user-select: none;
-  cursor: default;
 }
 
 .panel-header {
@@ -297,6 +373,14 @@ function stopResize() {
   gap: 16px;
   padding: 18px 18px 14px;
   border-bottom: 1px solid rgba(109, 144, 201, 0.18);
+}
+
+.panel-header.draggable {
+  cursor: move;
+}
+
+.panel-header.draggable:active {
+  cursor: grabbing;
 }
 
 .panel-header h3 {
@@ -515,43 +599,60 @@ function stopResize() {
 }
 
 /* ========== 拖拽调整器 ========== */
+/* 左侧边缘 - 调整宽度 */
+.resize-left {
+  position: absolute;
+  left: 0;
+  top: 54px;
+  bottom: 8px;
+  width: 8px;
+  cursor: ew-resize;
+  z-index: 10;
+}
+
+.resize-left::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2px;
+  height: 40px;
+  background: rgba(109, 144, 201, 0.3);
+  border-radius: 1px;
+  transition: background 0.2s ease;
+}
+
+.resize-left:hover::before {
+  background: rgba(109, 144, 201, 0.7);
+}
+
 /* 底部边缘 - 调整高度 */
 .resize-bottom {
   position: absolute;
   left: 10px;
-  right: 30px;
+  right: 10px;
   bottom: 0;
   height: 8px;
   cursor: ns-resize;
   z-index: 10;
 }
 
-/* 右下角 - 同时调整宽度和高度 */
-.resize-corner {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 24px;
-  height: 24px;
-  cursor: se-resize;
-  z-index: 10;
-}
-
-.resize-corner::before {
+.resize-bottom::before {
   content: '';
   position: absolute;
-  right: 6px;
-  bottom: 6px;
-  width: 10px;
-  height: 10px;
-  border-right: 2px solid rgba(109, 144, 201, 0.4);
-  border-bottom: 2px solid rgba(109, 144, 201, 0.4);
-  transition: border-color 0.2s ease;
+  left: 50%;
+  top: 3px;
+  transform: translateX(-50%);
+  width: 40px;
+  height: 2px;
+  background: rgba(109, 144, 201, 0.3);
+  border-radius: 1px;
+  transition: background 0.2s ease;
 }
 
-.resize-corner:hover::before,
-.resize-bottom:hover ~ .resize-corner::before {
-  border-color: rgba(109, 144, 201, 0.9);
+.resize-bottom:hover::before {
+  background: rgba(109, 144, 201, 0.7);
 }
 
 .error-text {
