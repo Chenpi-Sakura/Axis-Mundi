@@ -132,7 +132,7 @@ function navigateTo(path) {
   display: flex;
   flex-direction: column;
   gap: 22px;
-  z-index: 5;
+    z-index: 10;
   transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: visible;
 }
