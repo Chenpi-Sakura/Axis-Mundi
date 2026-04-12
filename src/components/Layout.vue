@@ -21,22 +21,18 @@
         </button>
       </nav>
 
-      <button class="collapse-btn" @click="toggleSidebar">
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-          <path d="M12 4L6 10L12 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <button class="toggle-btn" @click="toggleSidebar">
+        <svg 
+          width="20" 
+          height="20" 
+          viewBox="0 0 20 20" 
+          fill="none"
+          :style="{ transform: sidebarCollapsed ? 'rotate(0deg)' : 'rotate(180deg)' }"
+        >
+          <path d="M8 4L14 10L8 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </button>
     </aside>
-
-    <button 
-      v-if="sidebarCollapsed" 
-      class="expand-btn" 
-      @click="toggleSidebar"
-    >
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-        <path d="M8 4L14 10L8 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-    </button>
 
     <main class="content-area">
       <slot></slot>
@@ -124,24 +120,25 @@ function navigateTo(path) {
 }
 
 .sidebar {
+  position: absolute;
+  left: 24px;
+  top: 24px;
+  bottom: 24px;
   width: 288px;
   padding: 22px 18px;
-  background: rgba(255, 255, 255, 0.94);
-  border-right: 1px solid rgba(122, 148, 184, 0.22);
-  box-shadow: 18px 0 40px rgba(31, 62, 103, 0.08);
+  background: rgba(255, 255, 255, 0.97);
+  border-radius: 24px;
+  box-shadow: 0 8px 32px rgba(31, 62, 103, 0.15), 0 2px 8px rgba(31, 62, 103, 0.08);
   display: flex;
   flex-direction: column;
   gap: 22px;
   z-index: 5;
-  position: relative;
-  transition: transform 0.3s ease, width 0.3s ease;
+  transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: visible;
 }
 
 .sidebar.collapsed {
-  transform: translateX(-100%);
-  width: 0;
-  padding: 0;
-  overflow: hidden;
+  transform: translateX(calc(-100% - 24px));
 }
 
 .brand {
@@ -211,9 +208,9 @@ function navigateTo(path) {
   color: var(--text-subtle);
 }
 
-.collapse-btn {
+.toggle-btn {
   position: absolute;
-  right: -44px;
+  left: 300px;
   top: 50%;
   transform: translateY(-50%);
   width: 36px;
@@ -226,35 +223,17 @@ function navigateTo(path) {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.2s ease;
+  transition: background 0.2s ease, left 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 6;
+  box-shadow: 0 4px 12px rgba(20, 50, 89, 0.25);
 }
 
-.collapse-btn:hover {
+.toggle-btn:hover {
   background: #1a3a6b;
 }
 
-.expand-btn {
-  position: fixed;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--navy);
-  color: white;
-  border: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.2s ease;
-  z-index: 10;
-  box-shadow: 0 4px 12px rgba(20, 50, 89, 0.3);
-}
-
-.expand-btn:hover {
-  background: #1a3a6b;
+.toggle-btn svg {
+  transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .content-area {
