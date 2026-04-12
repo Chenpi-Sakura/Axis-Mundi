@@ -1,5 +1,6 @@
 const REAL_AI_URL = import.meta.env.VITE_AI_API_URL || ''
 const REAL_AI_KEY = import.meta.env.VITE_AI_API_KEY || ''
+const AI_MODEL = import.meta.env.VITE_AI_MODEL || 'MiniMax-M2.5'
 export const DEFAULT_AI_MODE = import.meta.env.VITE_AI_MODE === 'real' ? 'real' : 'mock'
 
 export function isRealAiConfigured() {
@@ -54,27 +55,56 @@ async function requestRealAi(messages, context) {
     throw new Error('未配置 VITE_AI_API_URL，无法调用真实 AI。')
   }
 
+  // 构建系统提示词
+  let systemPrompt = '你是平台全局 AI 助手，专注于无人机调度、空域管理、事故处置等场景。请根据用户问题给出专业建议。'
+  if (context?.type === 'airspace') {
+    systemPrompt = '你正在分析空域态势。请结合禁飞区、天气状况给出飞行建议。'
+  } else if (context?.type === 'accident') {
+    systemPrompt = '你正在分析事故态势。请给出应急处置和资源调度建议。'
+  } else if (context?.type === 'uav') {
+    systemPrompt = '你正在分析无人机状态。请给出调度和维护建议。'
+  }
+
+  // 转换消息格式为 Anthropic 格式
+  const anthropicMessages = messages
+    .filter(msg => msg.role !== 'system')
+    .map(msg => ({
+      role: msg.role === 'assistant' ? 'assistant' : msg.role,
+      content: msg.content
+    }))
+
   const response = await fetch(REAL_AI_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...(REAL_AI_KEY ? { Authorization: `Bearer ${REAL_AI_KEY}` } : {})
+      'Authorization': `Bearer ${REAL_AI_KEY}`
     },
     body: JSON.stringify({
-      messages: messages.map((message) => ({
-        role: message.role,
-        content: message.content
-      })),
-      context
+      model: AI_MODEL,
+      max_tokens: 1024,
+      system: systemPrompt,
+      messages: anthropicMessages
     })
   })
 
   if (!response.ok) {
-    throw new Error(`真实 AI 接口返回 ${response.status}`)
+    const errorText = await response.text()
+    throw new Error(`真实 AI 接口返回 ${response.status}: ${errorText}`)
   }
 
   const data = await response.json()
-  const content = data.reply || data.message || data.content || data.data?.reply
+  
+  // 解析 Anthropic 格式响应
+  let content = ''
+  if (data.content && Array.isArray(data.content)) {
+    for (const block of data.content) {
+      if (block.type === 'text') {
+        content += block.text
+      }
+    }
+  } else if (data.content) {
+    content = data.content
+  }
 
   if (!content) {
     throw new Error('真实 AI 接口未返回可用的回复字段。')

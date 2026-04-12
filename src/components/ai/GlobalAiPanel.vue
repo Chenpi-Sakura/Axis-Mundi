@@ -7,21 +7,9 @@
     <aside v-if="aiState.isOpen" class="panel">
       <div class="panel-header">
         <div>
-          <h3>全局 AI 助手</h3>
-          <p>{{ modeNote }}</p>
+          <h3>天枢 Copilot</h3>
         </div>
         <button class="icon-button" @click="closeAiPanel">×</button>
-      </div>
-
-      <div class="panel-controls">
-        <label>
-          <span>回复模式</span>
-          <select :value="aiState.mode" @change="setAiMode($event.target.value)">
-            <option value="mock">模拟模式</option>
-            <option value="real">真实接口</option>
-          </select>
-        </label>
-        <button class="ghost-button" @click="resetAiConversation">清空会话</button>
       </div>
 
       <div ref="messageContainer" class="message-container">
@@ -48,7 +36,7 @@
           @keydown="handleKeydown"
         />
         <div class="composer-actions">
-          <span v-if="aiState.error" class="error-text">{{ aiState.error }}</span>
+          <button class="ghost-button" :disabled="aiState.sending" @click="resetAiConversation">清空会话</button>
           <button class="primary-button" :disabled="aiState.sending" @click="handleSend">
             {{ aiState.sending ? '发送中...' : '发送' }}
           </button>
@@ -59,14 +47,12 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import {
   aiState,
   closeAiPanel,
-  getAiModeNote,
   resetAiConversation,
   sendAiMessage,
-  setAiMode,
   toggleAiPanel
 } from '../../stores/aiStore'
 
@@ -85,7 +71,6 @@ const contextTextMap = {
 
 const draft = ref('')
 const messageContainer = ref(null)
-const modeNote = computed(() => getAiModeNote())
 
 watch(
   () => aiState.messages.length,
@@ -178,36 +163,10 @@ function handleKeydown(event) {
   color: var(--text-main);
 }
 
-.panel-controls {
-  display: flex;
-  align-items: end;
-  gap: 12px;
-  padding: 14px 18px;
-  border-bottom: 1px solid rgba(109, 144, 201, 0.12);
-}
-
-.panel-controls label {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-subtle);
-}
-
-.panel-controls select {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid rgba(109, 144, 201, 0.24);
-  border-radius: 12px;
-  background: #f7faff;
-  color: var(--text-main);
-}
-
 .ghost-button,
 .primary-button {
-  padding: 10px 14px;
-  border-radius: 12px;
+  padding: 10px 16px;
+  border-radius: 999px;
 }
 
 .ghost-button {
@@ -301,7 +260,7 @@ function handleKeydown(event) {
 
 .composer-actions {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   gap: 12px;
   margin-top: 12px;
