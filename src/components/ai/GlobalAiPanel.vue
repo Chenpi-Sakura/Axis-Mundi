@@ -64,6 +64,8 @@
       <div class="resize-handle resize-left" @mousedown.stop="startResizeWidth($event)"></div>
       <!-- 底部边缘拖拽调整器 -->
       <div class="resize-handle resize-bottom" @mousedown.stop="startResizeHeight($event)"></div>
+      <!-- 左下角角落拖拽调整器 -->
+      <div class="resize-handle resize-corner" @mousedown.stop="startResizeCorner($event)"></div>
     </aside>
   </div>
 </template>
@@ -271,6 +273,17 @@ function startResizeWidth(event) {
   event.preventDefault()
 }
 
+// 左下角角落 - 同时调整宽度和高度
+function startResizeCorner(event) {
+  isResizing.value = true
+  resizeMode.value = 'corner'
+  initialMouseX.value = event.clientX
+  initialMouseY.value = event.clientY
+  initialWidth.value = panelWidth.value
+  initialHeight.value = panelHeight.value
+  event.preventDefault()
+}
+
 function handleMouseMove(event) {
   const vw = window.innerWidth
   const vh = window.innerHeight
@@ -299,6 +312,15 @@ function handleMouseMove(event) {
       const deltaX = initialMouseX.value - event.clientX
       const newWidth = Math.max(minWidth, Math.min(maxDims.maxWidth, initialWidth.value + deltaX))
       panelWidth.value = newWidth
+    } else if (resizeMode.value === 'corner') {
+      // 左下角角落 - 同时调整宽度和高度，右边缘和上边缘固定
+      // 鼠标向左移动 -> 宽度增加；鼠标向右移动 -> 宽度减小
+      const deltaX = initialMouseX.value - event.clientX
+      const deltaY = event.clientY - initialMouseY.value
+      const newWidth = Math.max(minWidth, Math.min(maxDims.maxWidth, initialWidth.value + deltaX))
+      const newHeight = Math.max(minHeight, Math.min(maxDims.maxHeight, initialHeight.value + deltaY))
+      panelWidth.value = newWidth
+      panelHeight.value = newHeight
     }
   }
 }
@@ -655,6 +677,34 @@ function stopInteraction() {
   background: rgba(109, 144, 201, 0.7);
 }
 
+/* 左下角角落 - 同时调整宽度和高度 */
+.resize-corner {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 20px;
+  height: 20px;
+  cursor: sw-resize;
+  z-index: 11;
+}
+
+.resize-corner::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  width: 10px;
+  height: 10px;
+  border-left: 2px solid rgba(109, 144, 201, 0.3);
+  border-bottom: 2px solid rgba(109, 144, 201, 0.3);
+  border-radius: 0 0 0 3px;
+  transition: border-color 0.2s ease;
+}
+
+.resize-corner:hover::before {
+  border-color: rgba(109, 144, 201, 0.7);
+}
+
 .error-text {
   font-size: 12px;
   color: var(--danger);
@@ -816,6 +866,10 @@ function stopInteraction() {
   }
 
   .resize-bottom {
+    display: none;
+  }
+
+  .resize-corner {
     display: none;
   }
 
