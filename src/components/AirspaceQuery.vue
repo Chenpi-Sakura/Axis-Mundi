@@ -3,7 +3,7 @@
     <div class="map-shell">
       <div ref="mapContainer" class="map-container"></div>
 
-      <section class="floating-card search-panel">
+      <section class="floating-card search-panel" :style="{ left: searchPanelLeft }">
         <form class="search-form" @submit.prevent="handleSearch">
           <input
             :value="airspaceState.keyword"
@@ -157,12 +157,20 @@ import { sendAiContext } from '../stores/aiStore'
 import { noFlyZoneState } from '../stores/noFlyZoneStore'
 import { missionStateTextMap, selectedUav, selectUav, uavState, uavSummary } from '../stores/uavStore'
 import { calculateDistanceMeters, formatDistance } from '../utils/geo'
+import { layoutState } from '../stores/layoutStore'
 
 const router = useRouter()
 const mapContainer = ref(null)
 const mapError = ref('')
 const showSearchDetails = ref(Boolean(airspaceState.location))
 const isUavPanelCollapsed = ref(false)
+
+// 搜索面板的动态 left 值，根据侧边栏状态调整
+const searchPanelLeft = computed(() => {
+  // 侧边栏宽度 288px + 左边距 24px = 312px
+  // 展开时增加一些间距 (24px)，所以是 336px
+  return layoutState.sidebarCollapsed ? '24px' : '336px'
+})
 
 let AMapApi = null
 let map = null

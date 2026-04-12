@@ -1,6 +1,6 @@
 <template>
   <div class="layout-shell">
-    <aside :class="['sidebar', { collapsed: sidebarCollapsed }]">
+    <aside :class="['sidebar', { collapsed: layoutState.sidebarCollapsed }]">
       <div class="brand">
         <img src="/imgs/无人机.png" alt="无人机图标">
         <div>
@@ -27,7 +27,7 @@
           height="20" 
           viewBox="0 0 20 20" 
           fill="none"
-          :style="{ transform: sidebarCollapsed ? 'rotate(0deg)' : 'rotate(180deg)' }"
+          :style="{ transform: layoutState.sidebarCollapsed ? 'rotate(0deg)' : 'rotate(180deg)' }"
         >
           <path d="M8 4L14 10L8 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
@@ -43,19 +43,14 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import GlobalAiPanel from './ai/GlobalAiPanel.vue'
+import { layoutState, toggleSidebar } from '../stores/layoutStore'
 import { uavState, uavSummary } from '../stores/uavStore'
 
 const router = useRouter()
 const route = useRoute()
-
-const sidebarCollapsed = ref(true)
-
-function toggleSidebar() {
-  sidebarCollapsed.value = !sidebarCollapsed.value
-}
 
 const navigationItems = [
   {
