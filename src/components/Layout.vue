@@ -1,6 +1,6 @@
 <template>
   <div class="layout-shell">
-    <aside class="sidebar">
+    <aside :class="['sidebar', { collapsed: sidebarCollapsed }]">
       <div class="brand">
         <img src="/imgs/无人机.png" alt="无人机图标">
         <div>
@@ -21,32 +21,22 @@
         </button>
       </nav>
 
-      <div class="sidebar-card">
-        <div class="card-header">
-          <span>机群态势</span>
-          <strong>{{ uavSummary.total }}</strong>
-        </div>
-        <div class="stat-grid">
-          <div>
-            <span>执行中</span>
-            <strong>{{ uavSummary.missionCounts.mission }}</strong>
-          </div>
-          <div>
-            <span>返航中</span>
-            <strong>{{ uavSummary.missionCounts.returning }}</strong>
-          </div>
-          <div>
-            <span>低电量</span>
-            <strong>{{ uavSummary.lowBatteryCount }}</strong>
-          </div>
-          <div>
-            <span>平均电量</span>
-            <strong>{{ uavSummary.averageBattery }}%</strong>
-          </div>
-        </div>
-        <p class="sidebar-note">{{ lastUpdatedText }}</p>
-      </div>
+      <button class="collapse-btn" @click="toggleSidebar">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+          <path d="M12 4L6 10L12 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
     </aside>
+
+    <button 
+      v-if="sidebarCollapsed" 
+      class="expand-btn" 
+      @click="toggleSidebar"
+    >
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+        <path d="M8 4L14 10L8 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
 
     <main class="content-area">
       <slot></slot>
@@ -57,13 +47,19 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import GlobalAiPanel from './ai/GlobalAiPanel.vue'
 import { uavState, uavSummary } from '../stores/uavStore'
 
 const router = useRouter()
 const route = useRoute()
+
+const sidebarCollapsed = ref(true)
+
+function toggleSidebar() {
+  sidebarCollapsed.value = !sidebarCollapsed.value
+}
 
 const navigationItems = [
   {
@@ -130,13 +126,22 @@ function navigateTo(path) {
 .sidebar {
   width: 288px;
   padding: 22px 18px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(243, 248, 252, 0.92));
+  background: rgba(255, 255, 255, 0.94);
   border-right: 1px solid rgba(122, 148, 184, 0.22);
   box-shadow: 18px 0 40px rgba(31, 62, 103, 0.08);
   display: flex;
   flex-direction: column;
   gap: 22px;
   z-index: 5;
+  position: relative;
+  transition: transform 0.3s ease, width 0.3s ease;
+}
+
+.sidebar.collapsed {
+  transform: translateX(-100%);
+  width: 0;
+  padding: 0;
+  overflow: hidden;
 }
 
 .brand {
@@ -151,7 +156,7 @@ function navigateTo(path) {
   object-fit: contain;
   padding: 10px;
   border-radius: 18px;
-  background: linear-gradient(135deg, rgba(48, 113, 242, 0.12), rgba(202, 242, 201, 0.42));
+  background: rgba(48, 113, 242, 0.12);
 }
 
 .brand h1 {
@@ -190,7 +195,7 @@ function navigateTo(path) {
 }
 
 .nav-button.active {
-  background: linear-gradient(135deg, rgba(48, 113, 242, 0.14), rgba(202, 242, 201, 0.46));
+  background: rgba(48, 113, 242, 0.14);
 }
 
 .nav-label {
@@ -206,58 +211,50 @@ function navigateTo(path) {
   color: var(--text-subtle);
 }
 
-.sidebar-card {
-  margin-top: auto;
-  padding: 16px;
-  border-radius: 22px;
-  background: linear-gradient(180deg, rgba(20, 50, 89, 0.97), rgba(48, 113, 242, 0.92));
-  color: #f6fbff;
-}
-
-.card-header {
+.collapse-btn {
+  position: absolute;
+  right: -44px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--navy);
+  color: white;
+  border: none;
+  cursor: pointer;
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease;
 }
 
-.card-header span {
-  color: rgba(246, 251, 255, 0.72);
+.collapse-btn:hover {
+  background: #1a3a6b;
 }
 
-.card-header strong {
-  font-size: 28px;
+.expand-btn {
+  position: fixed;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--navy);
+  color: white;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease;
+  z-index: 10;
+  box-shadow: 0 4px 12px rgba(20, 50, 89, 0.3);
 }
 
-.stat-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.stat-grid div {
-  padding: 12px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.stat-grid span {
-  display: block;
-  font-size: 12px;
-  color: rgba(246, 251, 255, 0.66);
-}
-
-.stat-grid strong {
-  display: block;
-  margin-top: 8px;
-  font-size: 18px;
-}
-
-.sidebar-note {
-  margin-top: 14px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: rgba(246, 251, 255, 0.72);
+.expand-btn:hover {
+  background: #1a3a6b;
 }
 
 .content-area {
@@ -278,6 +275,24 @@ function navigateTo(path) {
     gap: 14px;
   }
 
+  .sidebar.collapsed {
+    transform: translateX(0);
+    height: 0;
+    width: 100%;
+    padding: 0;
+  }
+
+  .collapse-btn {
+    display: none;
+  }
+
+  .expand-btn {
+    top: auto;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
   .navigation {
     flex-direction: row;
     overflow-x: auto;
@@ -285,10 +300,6 @@ function navigateTo(path) {
 
   .nav-button {
     min-width: 210px;
-  }
-
-  .sidebar-card {
-    margin-top: 0;
   }
 
   .content-area {
