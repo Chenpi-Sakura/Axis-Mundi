@@ -28,6 +28,13 @@
 - 事故类型分布横向条形图
 - 实时机群总览卡片，任意上下文交给 AI 分析
 
+### 多智能体决策引擎
+- 融合四种专家视角（效率、安全、成本、合规）协同推演最优方案
+- 三阶段决策流程：并行生成初始方案 → 交叉质询与修订 → 加权评估与排序
+- 实时显示决策流程和辩论过程
+- 历史决策记录持久化存储
+- 支持重新运行历史决策
+
 ### 全局 AI 助手
 - 右侧悬浮面板，跨所有页面随时对话
 - 支持 mock 模拟模式和真实接口模式
@@ -36,9 +43,19 @@
 ## 快速启动
 
 ```bash
+# 安装前端依赖
 npm install
+
+# 启动前端开发服务器
 npm run dev
+
+# 启动后端决策引擎（可选，需要 conda 环境）
+conda activate sky
+cd backend
+python main.py
 ```
+
+后端服务默认运行在 `http://localhost:8000`，前端会自动代理 API 请求。
 
 ## 无人机实时数据
 
@@ -77,6 +94,7 @@ VITE_UAV_POLL_INTERVAL=2000
 ```
 src/
 ├── components/
+│   ├── DecisionPanel.vue       # 多智能体决策引擎页面
 │   ├── AirspaceQuery.vue        # 空域查询主页
 │   ├── NoFlyZoneManager.vue     # 禁飞区管理页
 │   ├── FlightPlan.vue           # 飞行规划
@@ -86,11 +104,13 @@ src/
 │   └── ai/
 │       └── GlobalAiPanel.vue    # 全局 AI 悬浮面板
 ├── stores/
+│   ├── decisionStore.js         # 决策状态管理（历史记录持久化）
 │   ├── airspaceStore.js         # 搜索、天气、禁飞判断状态
 │   ├── noFlyZoneStore.js       # 禁飞区状态（localStorage 持久化）
 │   ├── aiStore.js              # 全局 AI 会话
 │   └── uavStore.js             # 无人机轮询与状态
 ├── services/
+│   ├── decision.js             # 决策引擎 API 调用封装
 │   ├── amap.js                 # 高德地图统一加载封装
 │   └── ai.js                  # AI 请求封装（mock / real 双模式）
 ├── mock/
@@ -99,6 +119,24 @@ src/
 │   └── accidents.js            # 事故静态数据
 └── utils/
     └── geo.js                  # 距离/包含判断/多边形工具
+
+backend/                         # 多智能体决策引擎后端
+├── main.py                     # FastAPI 入口
+├── engine.py                   # 决策引擎核心
+├── database.py                 # SQLite 数据库操作
+├── schemas.py                  # Pydantic 数据模型
+├── config.py                    # 配置管理
+├── agents/                     # 智能体实现
+│   ├── base.py                 # 智能体基类
+│   ├── efficiency.py           # 效率型智能体
+│   ├── safety.py               # 安全型智能体
+│   ├── cost.py                 # 成本型智能体
+│   └── compliance.py           # 合规型智能体
+├── test/                       # 测试脚本
+│   ├── check_db.py             # 数据库检查
+│   ├── test_routes.py          # 路由验证
+│   └── test_history_api.py     # API 测试
+└── decisions.db                # SQLite 数据库文件
 
 scripts/
 └── uav_simulator.py            # 无人机轨迹模拟器
