@@ -1,18 +1,18 @@
 {
-  "generated_at": "2026-04-13T15:12:07+08:00",
-  "tick": 195,
+  "generated_at": "2026-04-13T15:12:23+08:00",
+  "tick": 203,
   "uavs": [
     {
       "uav_id": "UAV-001",
       "uav_model": "Matrice 350 RTK",
-      "longitude": 104.010512,
-      "latitude": 30.595192,
+      "longitude": 103.996688,
+      "latitude": 30.590008,
       "ground_speed": 9.5,
-      "alt_relative": 120.8,
+      "alt_relative": 118.4,
       "battery_percent": 18,
       "heading": 246.5,
       "climb_rate": -0.4,
-      "link_quality": 86,
+      "link_quality": 97,
       "estimated_endurance": 5.8,
       "detected_tags": [
         "返航准备",
@@ -25,14 +25,14 @@
     {
       "uav_id": "UAV-002",
       "uav_model": "Mavic 3E",
-      "longitude": 104.087256,
-      "latitude": 30.560848,
+      "longitude": 104.08332,
+      "latitude": 30.573072,
       "ground_speed": 10.5,
-      "alt_relative": 99.5,
+      "alt_relative": 100.0,
       "battery_percent": 18,
-      "heading": 19.4,
+      "heading": 294.9,
       "climb_rate": -0.4,
-      "link_quality": 81,
+      "link_quality": 98,
       "estimated_endurance": 5.8,
       "detected_tags": [
         "返航准备",
@@ -46,14 +46,14 @@
     {
       "uav_id": "UAV-003",
       "uav_model": "FlyCart 30",
-      "longitude": 104.053384,
-      "latitude": 30.605616,
+      "longitude": 104.059656,
+      "latitude": 30.599344,
       "ground_speed": 11.5,
-      "alt_relative": 108.7,
+      "alt_relative": 106.5,
       "battery_percent": 18,
       "heading": 139.3,
       "climb_rate": -0.4,
-      "link_quality": 78,
+      "link_quality": 98,
       "estimated_endurance": 5.8,
       "detected_tags": [
         "返航准备",
@@ -66,14 +66,14 @@
     {
       "uav_id": "UAV-004",
       "uav_model": "Matrice 30T",
-      "longitude": 104.061648,
-      "latitude": 30.522984,
+      "longitude": 104.059632,
+      "latitude": 30.521256,
       "ground_speed": 0.0,
       "alt_relative": 16.0,
       "battery_percent": 98,
       "heading": 225.1,
       "climb_rate": 0.0,
-      "link_quality": 77,
+      "link_quality": 94,
       "estimated_endurance": 31.4,
       "detected_tags": [
         "待命",
@@ -140,8 +140,8 @@
       ],
       "route_type": "常规",
       "corridor_width": 0.6,
-      "eta_timestamp": 1776064927,
-      "progress_rate": 0.65
+      "eta_timestamp": 1776064943,
+      "progress_rate": 0.21
     },
     {
       "route_id": "route-city-emergency",
@@ -170,8 +170,8 @@
       ],
       "route_type": "紧急",
       "corridor_width": 0.7,
-      "eta_timestamp": 1776064927,
-      "progress_rate": 0.84
+      "eta_timestamp": 1776064943,
+      "progress_rate": 0.4
     },
     {
       "route_id": "route-highway-watch",
@@ -200,8 +200,8 @@
       ],
       "route_type": "常规",
       "corridor_width": 0.8,
-      "eta_timestamp": 1776064927,
-      "progress_rate": 0.03
+      "eta_timestamp": 1776064943,
+      "progress_rate": 0.59
     },
     {
       "route_id": "route-logistics-base",
@@ -230,8 +230,8 @@
       ],
       "route_type": "返航",
       "corridor_width": 0.9,
-      "eta_timestamp": 1776064927,
-      "progress_rate": 0.22
+      "eta_timestamp": 1776064943,
+      "progress_rate": 0.78
     }
   ]
 }
