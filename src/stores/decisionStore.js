@@ -52,6 +52,9 @@ export const decisionState = reactive({
   topPlans: [],        // 排名前3
   fullRanking: [],     // 完整排名
   
+  // 聊天气泡消息
+  messages: [],        // [{id, type, agent, content, timestamp}]
+  
   // 历史记录
   history: [],
   historyLoading: false,
@@ -77,17 +80,41 @@ export async function checkApiStatus() {
   }
 }
 
+// 消息 ID 计数器
+let messageId = 0
+
 // 处理 SSE 事件
 function handleSseEvent(event) {
   switch (event.type) {
     case 'connected':
       console.log('[Decision] SSE 已连接')
+      // 添加连接消息
+      decisionState.messages.push({
+        id: ++messageId,
+        type: 'system',
+        agent: '系统',
+        content: '已连接到决策引擎，智能体开始协作分析...',
+        timestamp: new Date().toLocaleTimeString('zh-CN')
+      })
       break
       
     case 'phase':
       decisionState.currentPhase = event.data.phase
       decisionState.progress.agentsInitial = []
       decisionState.progress.agentsRevised = []
+      // 添加阶段消息
+      const phaseNames = {
+        'initial': '开始生成初始方案',
+        'debate': '进入交叉质询阶段',
+        'evaluation': '评估方案并排序'
+      }
+      decisionState.messages.push({
+        id: ++messageId,
+        type: 'system',
+        agent: '系统',
+        content: phaseNames[event.data.phase] || event.data.message,
+        timestamp: new Date().toLocaleTimeString('zh-CN')
+      })
       break
       
     case 'agent_initial':
@@ -95,12 +122,28 @@ function handleSseEvent(event) {
       if (!decisionState.progress.agentsInitial.includes(event.data.agent)) {
         decisionState.progress.agentsInitial.push(event.data.agent)
       }
+      // 添加智能体消息
+      decisionState.messages.push({
+        id: ++messageId,
+        type: 'initial',
+        agent: event.data.agent,
+        content: event.data.plan,
+        timestamp: new Date().toLocaleTimeString('zh-CN')
+      })
       break
       
     case 'debate_start':
       if (!decisionState.progress.debateProgress.includes(event.data.agent)) {
         decisionState.progress.debateProgress.push(event.data.agent)
       }
+      // 添加辩论开始消息
+      decisionState.messages.push({
+        id: ++messageId,
+        type: 'debate_start',
+        agent: event.data.agent,
+        content: `【${event.data.agent}】专家开始审阅其他方案并提出修订意见...`,
+        timestamp: new Date().toLocaleTimeString('zh-CN')
+      })
       break
       
     case 'agent_revised':
@@ -109,12 +152,28 @@ function handleSseEvent(event) {
       // 从辩论中移除
       const idx = decisionState.progress.debateProgress.indexOf(event.data.agent)
       if (idx > -1) decisionState.progress.debateProgress.splice(idx, 1)
+      // 添加修订消息
+      decisionState.messages.push({
+        id: ++messageId,
+        type: 'revised',
+        agent: event.data.agent,
+        content: event.data.plan,
+        timestamp: new Date().toLocaleTimeString('zh-CN')
+      })
       break
       
     case 'completed':
       decisionState.status = 'completed'
       decisionState.topPlans = event.data.top_plans || []
       decisionState.fullRanking = event.data.full_ranking || []
+      // 添加完成消息
+      decisionState.messages.push({
+        id: ++messageId,
+        type: 'system',
+        agent: '系统',
+        content: '决策完成！最终方案已选出。',
+        timestamp: new Date().toLocaleTimeString('zh-CN')
+      })
       // 清理订阅
       if (decisionState.unsubscribe) {
         decisionState.unsubscribe()
@@ -125,6 +184,13 @@ function handleSseEvent(event) {
     case 'error':
       decisionState.status = 'failed'
       decisionState.error = event.data.message || '决策执行失败'
+      decisionState.messages.push({
+        id: ++messageId,
+        type: 'error',
+        agent: '系统',
+        content: `错误: ${event.data.message}`,
+        timestamp: new Date().toLocaleTimeString('zh-CN')
+      })
       break
       
     case 'heartbeat':
@@ -249,4 +315,6 @@ export function resetDecisionState() {
   decisionState.revisedPlans = {}
   decisionState.topPlans = []
   decisionState.fullRanking = []
+  decisionState.messages = []
+  messageId = 0
 }

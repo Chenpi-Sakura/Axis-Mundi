@@ -243,21 +243,55 @@
 
       <!-- 右侧：结果展示 -->
       <div class="result-section">
+        <!-- 辩论过程中的聊天气泡 -->
+        <div class="card chat-card" v-if="isRunning">
+          <h3>
+            <span class="icon">💬</span>
+            辩论过程
+            <span class="live-badge">● 直播中</span>
+          </h3>
+          <div class="chat-container" ref="chatContainer">
+            <div
+              v-for="msg in decisionState.messages"
+              :key="msg.id"
+              class="chat-message"
+              :class="[msg.type, getAgentClass(msg.agent)]"
+            >
+              <!-- 系统消息 -->
+              <div v-if="msg.type === 'system'" class="system-msg">
+                {{ msg.content }}
+              </div>
+              
+              <!-- 辩论开始消息 -->
+              <div v-else-if="msg.type === 'debate_start'" class="debate-start-msg">
+                <span class="agent-tag">{{ msg.agent }}</span>
+                {{ msg.content }}
+              </div>
+              
+              <!-- 智能体消息 -->
+              <div v-else class="agent-msg">
+                <div class="msg-header">
+                  <span class="msg-avatar">{{ getAgentIcon(msg.agent) }}</span>
+                  <span class="msg-name">{{ getAgentName(msg.agent) }}专家</span>
+                  <span class="msg-time">{{ msg.timestamp }}</span>
+                </div>
+                <div class="msg-bubble">
+                  <div class="msg-content markdown-content" v-html="renderMarkdown(msg.content)"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 优选方案卡片 -->
         <div class="card result-card">
           <h3>
             <span class="icon">🏆</span>
-            优选方案
+            {{ isCompleted ? '优选方案' : '等待决策完成' }}
           </h3>
           
-          <!-- 运行中状态 -->
-          <div v-if="isRunning" class="running-indicator">
-            <div class="spinner"></div>
-            <p>智能体正在协作推演...</p>
-            <p class="hint">请稍候，结果将实时更新</p>
-          </div>
-          
           <!-- 空闲状态 -->
-          <div v-else-if="!isCompleted && !isFailed" class="idle-indicator">
+          <div v-if="!isRunning && !isCompleted && !isFailed" class="idle-indicator">
             <div class="idle-icon">🤖</div>
             <p>配置场景后点击"启动决策"</p>
           </div>
@@ -269,8 +303,8 @@
             <p class="error-msg">{{ decisionState.error }}</p>
           </div>
           
-          <!-- 结果列表 -->
-          <div v-else class="result-list">
+          <!-- 完成状态：显示优选方案 -->
+          <div v-else-if="isCompleted" class="result-list">
             <div
               v-for="(plan, index) in decisionState.topPlans"
               :key="plan.agent"
@@ -282,11 +316,13 @@
                   {{ index === 0 ? '🥇' : index === 1 ? '🥈' : '🥉' }}
                 </span>
                 <span class="result-agent">{{ getAgentName(plan.agent) }} 专家</span>
-                <span class="result-score">{{ plan.total_score.toFixed(1) }}</span>
+                <span class="result-score">{{ plan.total_score.toFixed(1) }}分</span>
               </div>
               
               <div class="result-content">
-                <pre class="plan-text">{{ plan.plan }}</pre>
+                <div class="plan-scroll-container">
+                  <div class="plan-text markdown-content" v-html="renderMarkdown(plan.plan)"></div>
+                </div>
               </div>
               
               <div class="score-breakdown">
@@ -321,6 +357,13 @@
               </div>
             </div>
           </div>
+          
+          <!-- 运行中但非实时模式（备用） -->
+          <div v-else-if="isRunning" class="running-indicator">
+            <div class="spinner"></div>
+            <p>智能体正在协作推演...</p>
+            <p class="hint">请在左侧查看辩论直播</p>
+          </div>
         </div>
       </div>
     </div>
@@ -328,7 +371,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, reactive } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { marked } from 'marked'
 import { 
   decisionState, 
   isRunning, 
@@ -344,9 +388,16 @@ import { uavState } from '../stores/uavStore'
 import { noFlyZoneState } from '../stores/noFlyZoneStore'
 import { airspaceState } from '../stores/airspaceStore'
 
+// 配置 marked
+marked.setOptions({
+  breaks: true,
+  gfm: true
+})
+
 // 场景输入
 const scenario = ref('')
 const activeContextTab = ref('uav')
+const chatContainer = ref(null)
 
 // 快捷模板
 const templates = [
@@ -375,13 +426,26 @@ const canStart = computed(() => {
 const currentPhase = computed(() => decisionState.currentPhase)
 const progress = computed(() => decisionState.progress)
 
+// 渲染 Markdown
+function renderMarkdown(content) {
+  if (!content) return ''
+  return marked(content)
+}
+
+// 滚动到最新消息
+watch(() => decisionState.messages.length, async () => {
+  await nextTick()
+  if (chatContainer.value) {
+    chatContainer.value.scrollTop = chatContainer.value.scrollHeight
+  }
+})
+
 // 方法
 function applyTemplate(tpl) {
   scenario.value = tpl.scenario
 }
 
 function refreshContext() {
-  // 刷新上下文数据（实际从 store 获取最新数据）
   console.log('[Decision] 刷新上下文数据')
 }
 
@@ -424,6 +488,16 @@ function getAgentIcon(agent) {
   return map[agent] || '🤖'
 }
 
+function getAgentClass(agent) {
+  const map = {
+    'Efficiency': 'efficiency',
+    'Safety': 'safety',
+    'Cost': 'cost',
+    'Compliance': 'compliance'
+  }
+  return map[agent] || ''
+}
+
 function formatTime(timeStr) {
   if (!timeStr) return ''
   const date = new Date(timeStr)
@@ -438,7 +512,6 @@ function formatTime(timeStr) {
 async function handleStartDecision() {
   if (!canStart.value) return
   
-  // 构建上下文数据
   const contextData = {
     uav_data: buildUavData(),
     no_fly_zones: buildNoFlyZoneData(),
@@ -493,17 +566,12 @@ async function loadHistoryItem(item) {
   }
 }
 
-// 生命周期
 onMounted(async () => {
-  // 检查 API 状态
   await checkApiStatus()
-  
-  // 加载历史记录
   await fetchDecisionHistory()
 })
 
 onUnmounted(() => {
-  // 清理（如果需要）
 })
 </script>
 
@@ -532,7 +600,7 @@ onUnmounted(() => {
 
 .panel-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.2fr;
+  grid-template-columns: 1fr 1fr 1.5fr;
   gap: 20px;
   min-height: calc(100vh - 180px);
 }
@@ -558,6 +626,174 @@ onUnmounted(() => {
   font-size: 18px;
 }
 
+/* 聊天气泡样式 */
+.chat-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.live-badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  background: #fee2e2;
+  color: #dc2626;
+  border-radius: 10px;
+  font-size: 11px;
+  animation: pulse-red 1.5s infinite;
+}
+
+@keyframes pulse-red {
+  0%, 100% { background: #fee2e2; }
+  50% { background: #fecaca; }
+}
+
+.chat-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  background: #f8fafc;
+  border-radius: 12px;
+  max-height: calc(100vh - 350px);
+}
+
+.chat-message {
+  margin-bottom: 16px;
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 系统消息 */
+.system-msg {
+  text-align: center;
+  color: #6b7280;
+  font-size: 12px;
+  padding: 8px;
+  background: rgba(107, 114, 128, 0.1);
+  border-radius: 8px;
+}
+
+/* 辩论开始消息 */
+.debate-start-msg {
+  text-align: center;
+  color: #8b5cf6;
+  font-size: 12px;
+  padding: 6px 12px;
+  background: rgba(139, 92, 246, 0.1);
+  border-radius: 8px;
+}
+
+.agent-tag {
+  font-weight: 600;
+}
+
+/* 智能体消息 */
+.agent-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.msg-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.msg-avatar {
+  font-size: 16px;
+}
+
+.msg-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: #374151;
+}
+
+.msg-time {
+  font-size: 10px;
+  color: #9ca3af;
+}
+
+.msg-bubble {
+  background: white;
+  border-radius: 16px;
+  padding: 12px 16px;
+  max-width: 90%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  border: 1px solid #e5e7eb;
+}
+
+.msg-content {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #1f2937;
+}
+
+/* 智能体颜色 */
+.agent-msg.efficiency .msg-bubble { border-left: 3px solid #f59e0b; }
+.agent-msg.safety .msg-bubble { border-left: 3px solid #10b981; }
+.agent-msg.cost .msg-bubble { border-left: 3px solid #3b82f6; }
+.agent-msg.compliance .msg-bubble { border-left: 3px solid #8b5cf6; }
+
+/* Markdown 内容样式 */
+.markdown-content {
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.markdown-content :deep(h1),
+.markdown-content :deep(h2),
+.markdown-content :deep(h3) {
+  margin: 0.5em 0;
+  font-weight: 600;
+}
+
+.markdown-content :deep(p) {
+  margin: 0.5em 0;
+}
+
+.markdown-content :deep(ul),
+.markdown-content :deep(ol) {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+}
+
+.markdown-content :deep(li) {
+  margin: 0.25em 0;
+}
+
+.markdown-content :deep(code) {
+  background: #f3f4f6;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+.markdown-content :deep(pre) {
+  background: #1f2937;
+  color: #e5e7eb;
+  padding: 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.markdown-content :deep(pre code) {
+  background: transparent;
+  padding: 0;
+}
+
+.markdown-content :deep(strong) {
+  color: #1f2937;
+  font-weight: 600;
+}
+
+/* 刷新按钮 */
 .refresh-btn {
   margin-left: auto;
   padding: 4px 10px;
@@ -961,6 +1197,9 @@ onUnmounted(() => {
 /* 结果展示 */
 .result-section {
   height: fit-content;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .running-indicator,
@@ -1000,34 +1239,35 @@ onUnmounted(() => {
 }
 
 .error-msg {
-  font-size: 12px;
   color: #ef4444;
-  max-width: 200px;
+  font-size: 12px;
+  margin-top: 8px;
 }
 
+/* 优选方案列表 */
 .result-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
 .result-item {
-  padding: 14px;
   background: #f8fafc;
   border-radius: 12px;
-  border: 2px solid transparent;
+  padding: 16px;
+  border: 1px solid #e5e7eb;
 }
 
 .result-item.top {
-  border-color: #fbbf24;
   background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: #f59e0b;
 }
 
 .result-header {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .rank-badge {
@@ -1035,64 +1275,68 @@ onUnmounted(() => {
 }
 
 .result-agent {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-main, #1a1a2e);
+  font-weight: 600;
+  color: #1f2937;
 }
 
 .result-score {
   margin-left: auto;
-  font-size: 18px;
-  font-weight: 600;
+  font-weight: 700;
   color: #3071f2;
+  font-size: 18px;
 }
 
 .result-content {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
+}
+
+/* 方案内容滚动容器 */
+.plan-scroll-container {
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 12px;
+  background: white;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
 }
 
 .plan-text {
-  font-size: 12px;
-  color: var(--text-main, #1a1a2e);
-  white-space: pre-wrap;
-  word-break: break-word;
-  margin: 0;
-  font-family: inherit;
-  max-height: 80px;
-  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
+/* 评分条 */
 .score-breakdown {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
 }
 
 .score-item {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
+  gap: 8px;
+  font-size: 12px;
 }
 
 .score-label {
-  width: 28px;
-  color: var(--text-subtle, #6b7280);
+  width: 32px;
+  color: #6b7280;
 }
 
 .score-bar {
   flex: 1;
-  height: 4px;
+  height: 6px;
   background: #e5e7eb;
-  border-radius: 2px;
+  border-radius: 3px;
   overflow: hidden;
 }
 
 .score-fill {
   height: 100%;
-  background: #3071f2;
-  border-radius: 2px;
-  transition: width 0.3s;
+  background: #f59e0b;
+  border-radius: 3px;
+  transition: width 0.5s ease;
 }
 
 .score-fill.safety {
@@ -1100,7 +1344,7 @@ onUnmounted(() => {
 }
 
 .score-fill.cost {
-  background: #f59e0b;
+  background: #3b82f6;
 }
 
 .score-fill.compliance {
@@ -1110,28 +1354,7 @@ onUnmounted(() => {
 .score-value {
   width: 24px;
   text-align: right;
-  color: var(--text-main, #1a1a2e);
   font-weight: 500;
-}
-
-/* 响应式 */
-@media (max-width: 1200px) {
-  .panel-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-  
-  .result-section {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 768px) {
-  .panel-grid {
-    grid-template-columns: 1fr;
-  }
-  
-  .decision-panel {
-    padding: 16px;
-  }
+  color: #374151;
 }
 </style>
