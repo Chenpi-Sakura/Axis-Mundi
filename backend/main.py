@@ -164,6 +164,31 @@ async def start_decision(request: DecisionStartRequest):
     )
 
 
+@app.get("/api/decision/history", response_model=List[DecisionHistoryItem])
+async def list_decision_history(limit: int = 20, offset: int = 0):
+    """
+    获取决策历史列表
+    
+    - **limit**: 每页数量，默认 20
+    - **offset**: 偏移量，默认 0
+    """
+    print(f"[API] 获取决策历史 limit={limit} offset={offset}")
+    try:
+        history = get_decision_history(limit=limit, offset=offset)
+        print(f"[API] 返回 {len(history)} 条历史记录")
+        return [DecisionHistoryItem(
+            id=h['id'],
+            scenario=h['scenario'][:100] + '...' if len(h.get('scenario', '')) > 100 else h.get('scenario', ''),
+            status=h['status'],
+            created_at=h['created_at']
+        ) for h in history]
+    except Exception as e:
+        print(f"[API] 获取历史记录错误: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.get("/api/decision/{decision_id}/stream")
 async def stream_decision(decision_id: str):
     """
@@ -179,11 +204,8 @@ async def stream_decision(decision_id: str):
     - error: 发生错误
     - heartbeat: 心跳保活
     """
-    # 检查决策是否存在
-    decision = get_decision(decision_id)
-    if not decision:
-        raise HTTPException(status_code=404, detail="决策不存在")
-    
+    print(f"[API] SSE 流请求 decision_id={decision_id}")
+    # 注意：这里不再检查决策是否存在，因为决策可能还没创建
     return EventSourceResponse(event_generator(decision_id))
 
 
@@ -197,8 +219,10 @@ async def get_decision_result(decision_id: str):
     - 修订方案
     - 排名结果
     """
+    print(f"[API] 获取决策结果 decision_id={decision_id}")
     decision = get_decision(decision_id)
     if not decision:
+        print(f"[API] 决策不存在: {decision_id}")
         raise HTTPException(status_code=404, detail="决策不存在")
     
     # 解析 JSON 字段
@@ -241,23 +265,6 @@ async def get_decision_result(decision_id: str):
         full_ranking=full_ranking,
         error_message=decision.get('error_message')
     )
-
-
-@app.get("/api/decision/history", response_model=List[DecisionHistoryItem])
-async def list_decision_history(limit: int = 20, offset: int = 0):
-    """
-    获取决策历史列表
-    
-    - **limit**: 每页数量，默认 20
-    - **offset**: 偏移量，默认 0
-    """
-    history = get_decision_history(limit=limit, offset=offset)
-    return [DecisionHistoryItem(
-        id=h['id'],
-        scenario=h['scenario'][:100] + '...' if len(h.get('scenario', '')) > 100 else h.get('scenario', ''),
-        status=h['status'],
-        created_at=h['created_at']
-    ) for h in history]
 
 
 @app.delete("/api/decision/{decision_id}")
