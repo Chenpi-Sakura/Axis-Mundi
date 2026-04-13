@@ -104,14 +104,25 @@ class DecisionEngine:
             context_data: 上下文数据
             progress_callback: 进度回调函数
         """
+        print(f"\n{'='*60}")
+        print(f"[Engine] 🚀 决策 {decision_id} 启动")
+        print(f"[Engine] 场景: {scenario[:80]}...")
+        print(f"[Engine] 上下文数据键: {list(context_data.keys())}")
+        print(f"{'='*60}")
+        
         try:
             # 1. 创建决策记录
+            print(f"[Engine] 📝 创建决策记录...")
             create_decision(decision_id, scenario, json.dumps(context_data, ensure_ascii=False))
+            print(f"[Engine] ✅ 决策记录已创建")
             
             # 2. 构建上下文
+            print(f"[Engine] 🔧 构建上下文...")
             context = self.build_context(scenario, context_data)
+            print(f"[Engine] 上下文长度: {len(context)} 字符")
             
             # 3. 并行生成初始方案
+            print(f"[Engine] 📋 阶段1: 并行生成初始方案")
             if progress_callback:
                 await progress_callback({
                     'event': 'phase',
@@ -122,27 +133,34 @@ class DecisionEngine:
             tasks = {}
             
             for agent_name, agent in self.agents.items():
+                print(f"[Engine] 创建任务: {agent_name}")
                 tasks[agent_name] = asyncio.create_task(agent.generate(context))
             
             # 等待所有任务完成
             for agent_name, task in tasks.items():
+                print(f"[Engine] 等待 {agent_name} 完成...")
                 try:
                     result = await task
                     initial_plans[agent_name] = result
+                    print(f"[Engine] ✅ {agent_name} 完成，方案长度: {len(result)} 字符")
                     
                     if progress_callback:
                         await progress_callback({
                             'event': 'agent_initial',
                             'data': {'agent': agent_name, 'plan': result}
                         })
+                        print(f"[Engine] 📤 已发送 agent_initial 事件: {agent_name}")
                 except Exception as e:
                     initial_plans[agent_name] = f"[Error] {str(e)}"
-                    print(f"[Engine] Agent {agent_name} error: {e}")
+                    print(f"[Engine] ❌ Agent {agent_name} error: {e}")
             
             # 保存初始方案
+            print(f"[Engine] 💾 保存初始方案到数据库...")
             update_decision(decision_id, initial_plans=json.dumps(initial_plans, ensure_ascii=False))
+            print(f"[Engine] ✅ 初始方案已保存")
             
             # 4. 顺序交叉质询与修订
+            print(f"[Engine] 📋 阶段2: 交叉质询与修订")
             if progress_callback:
                 await progress_callback({
                     'event': 'phase',
@@ -160,23 +178,29 @@ class DecisionEngine:
                         'data': {'agent': agent_name, 'message': f'{agent_name} 专家正在审阅其他方案...'}
                     })
                 
+                print(f"[Engine] {agent_name} 开始辩论修订...")
                 try:
                     revised = await self.agents[agent_name].debate(context, other_plans)
                     revised_plans[agent_name] = revised
+                    print(f"[Engine] ✅ {agent_name} 修订完成")
                     
                     if progress_callback:
                         await progress_callback({
                             'event': 'agent_revised',
                             'data': {'agent': agent_name, 'plan': revised}
                         })
+                        print(f"[Engine] 📤 已发送 agent_revised 事件: {agent_name}")
                 except Exception as e:
                     revised_plans[agent_name] = initial_plans[agent_name]  # 回退到初始方案
-                    print(f"[Engine] Debate error for {agent_name}: {e}")
+                    print(f"[Engine] ❌ Debate error for {agent_name}: {e}")
             
             # 保存修订方案
+            print(f"[Engine] 💾 保存修订方案到数据库...")
             update_decision(decision_id, revised_plans=json.dumps(revised_plans, ensure_ascii=False))
+            print(f"[Engine] ✅ 修订方案已保存")
             
             # 5. 评估与排序
+            print(f"[Engine] 📋 阶段3: 评估与排序")
             if progress_callback:
                 await progress_callback({
                     'event': 'phase',
@@ -186,7 +210,12 @@ class DecisionEngine:
             ranked = self.rank_plans(revised_plans)
             top_plans = ranked[:3]  # 取前 3 名
             
+            print(f"[Engine] 📊 排名结果:")
+            for i, plan in enumerate(ranked):
+                print(f"  {i+1}. {plan['agent']}: 总分 {plan['total_score']}")
+            
             # 保存结果
+            print(f"[Engine] 💾 保存最终结果...")
             update_decision(
                 decision_id,
                 status='completed',
@@ -202,6 +231,11 @@ class DecisionEngine:
                         'full_ranking': ranked
                     }
                 })
+                print(f"[Engine] 📤 已发送 completed 事件")
+            
+            print(f"{'='*60}")
+            print(f"[Engine] ✅ 决策 {decision_id} 完成!")
+            print(f"{'='*60}\n")
             
             return {
                 'decision_id': decision_id,
@@ -214,7 +248,9 @@ class DecisionEngine:
             
         except Exception as e:
             error_msg = str(e)
-            print(f"[Engine] Decision error: {error_msg}")
+            print(f"[Engine] ❌ 决策错误: {error_msg}")
+            import traceback
+            traceback.print_exc()
             update_decision(decision_id, status='failed', error_message=error_msg)
             
             if progress_callback:
@@ -222,6 +258,7 @@ class DecisionEngine:
                     'event': 'error',
                     'data': {'message': error_msg}
                 })
+                print(f"[Engine] 📤 已发送 error 事件")
             
             return {
                 'decision_id': decision_id,

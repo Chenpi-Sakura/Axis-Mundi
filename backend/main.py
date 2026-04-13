@@ -64,11 +64,13 @@ decision_events = {}
 
 async def event_generator(decision_id: str):
     """SSE 事件生成器"""
+    print(f"[SSE] 🎯 为决策 {decision_id} 创建事件生成器")
     queue = asyncio.Queue()
     decision_events[decision_id] = queue
     
     try:
         # 发送初始连接成功事件
+        print(f"[SSE] 📡 发送 connected 事件")
         yield {
             "event": "connected",
             "data": json.dumps({"decision_id": decision_id, "status": "connected"})
@@ -78,25 +80,37 @@ async def event_generator(decision_id: str):
         while True:
             try:
                 # 设置超时，等待新事件
+                print(f"[SSE] ⏳ 等待队列事件... (timeout=30s)")
                 event = await asyncio.wait_for(queue.get(), timeout=30.0)
                 
+                event_type = event.get('event', 'message')
+                print(f"[SSE] 📬 收到事件: {event_type}")
+                
+                # 构建 SSE 格式数据
+                event_data = json.dumps(event.get('data', {}), ensure_ascii=False)
+                print(f"[SSE] 📤 发送事件: {event_type}, 数据长度: {len(event_data)}")
+                
                 yield {
-                    "event": event.get('event', 'message'),
-                    "data": json.dumps(event.get('data', {}), ensure_ascii=False)
+                    "event": event_type,
+                    "data": event_data
                 }
                 
                 # 如果收到完成或错误事件，退出
-                if event.get('event') in ['completed', 'error']:
+                if event_type in ['completed', 'error']:
+                    print(f"[SSE] 🏁 收到结束事件 {event_type}，关闭连接")
                     break
                     
             except asyncio.TimeoutError:
                 # 发送心跳
+                heartbeat_data = json.dumps({"timestamp": datetime.now().isoformat()})
+                print(f"[SSE] 💓 发送心跳")
                 yield {
                     "event": "heartbeat",
-                    "data": json.dumps({"timestamp": datetime.now().isoformat()})
+                    "data": heartbeat_data
                 }
     finally:
         # 清理
+        print(f"[SSE] 🧹 清理决策 {decision_id} 的队列")
         if decision_id in decision_events:
             del decision_events[decision_id]
 

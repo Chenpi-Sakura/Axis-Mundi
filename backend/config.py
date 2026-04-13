@@ -33,5 +33,13 @@ DEFAULT_WEIGHTS = {
     'compliance': 0.15
 }
 
+# 详细日志输出
+print("=" * 60)
+print("[Config] 天枢决策引擎配置加载")
+print("=" * 60)
 print(f"[Config] USE_REAL_AI: {USE_REAL_AI}")
-print(f"[Config] AI_URL: {REAL_AI_URL[:20] if REAL_AI_URL else 'Not configured'}...")
+print(f"[Config] AI_URL: {REAL_AI_URL[:50] + '...' if REAL_AI_URL and len(REAL_AI_URL) > 50 else REAL_AI_URL if REAL_AI_URL else 'Not configured'}")
+print(f"[Config] API_KEY: {'已配置 (' + REAL_AI_KEY[:10] + '...)' if REAL_AI_KEY else '未配置'}")
+print(f"[Config] MODEL: {MODEL_NAME}")
+print(f"[Config] DB_PATH: {DB_PATH}")
+print("=" * 60)

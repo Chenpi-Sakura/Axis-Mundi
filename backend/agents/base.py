@@ -61,8 +61,27 @@ async def call_llm(messages: List[Dict], temperature: float = 0.7) -> str:
     """
     通用 LLM 调用，支持流式返回
     """
+    # 提取系统提示词用于日志
+    system_type = "unknown"
+    for msg in messages:
+        if msg['role'] == 'system':
+            if 'Efficiency' in msg['content']:
+                system_type = 'Efficiency'
+            elif 'Safety' in msg['content']:
+                system_type = 'Safety'
+            elif 'Cost' in msg['content']:
+                system_type = 'Cost'
+            elif 'Compliance' in msg['content']:
+                system_type = 'Compliance'
+            break
+    
+    print(f"[Agent:{system_type}] 调用 LLM...")
+    
     if not USE_REAL_AI:
-        return get_mock_response(messages)
+        print(f"[Agent:{system_type}] 使用 Mock 模式")
+        result = get_mock_response(messages)
+        print(f"[Agent:{system_type}] Mock 响应长度: {len(result)} 字符")
+        return result
 
     # 构建 Anthropic 格式
     system_prompt = ""
@@ -74,6 +93,8 @@ async def call_llm(messages: List[Dict], temperature: float = 0.7) -> str:
         elif msg['role'] == 'user':
             user_content = msg['content']
 
+    print(f"[Agent:{system_type}] 发送 API 请求到 {REAL_AI_URL}")
+    
     try:
         async with httpx.AsyncClient(timeout=120.0) as client:
             response = await client.post(
@@ -90,24 +111,32 @@ async def call_llm(messages: List[Dict], temperature: float = 0.7) -> str:
                 }
             )
             
+            print(f"[Agent:{system_type}] API 响应状态: {response.status_code}")
+            
             if response.status_code != 200:
+                print(f"[Agent:{system_type}] API 错误: {response.text[:200]}")
                 return f"[API Error] Status {response.status_code}: {response.text[:200]}"
             
             data = response.json()
             
             # 解析 Anthropic 格式响应
+            result = ""
             if data.get('content') and isinstance(data['content'], list):
-                return ''.join(
+                result = ''.join(
                     block.get('text', '') 
                     for block in data['content'] 
                     if block.get('type') == 'text'
                 )
             elif data.get('choices'):
-                return data['choices'][0].get('message', {}).get('content', '')
+                result = data['choices'][0].get('message', {}).get('content', '')
+            else:
+                result = str(data)
             
-            return str(data)
+            print(f"[Agent:{system_type}] 响应成功，长度: {len(result)} 字符")
+            return result
             
     except Exception as e:
+        print(f"[Agent:{system_type}] API 调用异常: {str(e)}")
         return f"[Error] {str(e)}"
 
 def get_mock_response(messages: List[Dict]) -> str:
