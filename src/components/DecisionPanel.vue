@@ -248,7 +248,7 @@
           <h3>
             <span class="icon">💬</span>
             辩论过程
-            <span class="live-badge">● 直播中</span>
+            <span class="live-badge">● 辩论中</span>
           </h3>
           <div class="chat-container" ref="chatContainer">
             <div
@@ -362,7 +362,6 @@
           <div v-else-if="isRunning" class="running-indicator">
             <div class="spinner"></div>
             <p>智能体正在协作推演...</p>
-            <p class="hint">请在左侧查看辩论直播</p>
           </div>
         </div>
       </div>
@@ -578,13 +577,13 @@ onUnmounted(() => {
 <style scoped>
 .decision-panel {
   padding: 24px;
-  height: 100%;
-  overflow-y: auto;
+  height: 100vh;
+  overflow: hidden;
   background: linear-gradient(135deg, #f5f7fa 0%, #e4e8ec 100%);
 }
 
 .page-header {
-  margin-bottom: 24px;
+  margin-bottom: 16px;
 }
 
 .page-header h2 {
@@ -602,7 +601,7 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr 1.5fr;
   gap: 20px;
-  min-height: calc(100vh - 180px);
+  height: calc(100vh - 100px);
 }
 
 /* 卡片样式 */
@@ -628,9 +627,9 @@ onUnmounted(() => {
 
 /* 聊天气泡样式 */
 .chat-card {
-  height: 100%;
   display: flex;
   flex-direction: column;
+  max-height: 400px;
 }
 
 .live-badge {
@@ -654,7 +653,7 @@ onUnmounted(() => {
   padding: 12px;
   background: #f8fafc;
   border-radius: 12px;
-  max-height: calc(100vh - 350px);
+  min-height: 0;
 }
 
 .chat-message {
@@ -1008,11 +1007,22 @@ onUnmounted(() => {
   color: #ef4444;
 }
 
-/* 流程展示 */
-.process-section {
+/* 输入区域 */
+.input-section {
+  height: 100%;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  overflow-y: auto;
+}
+
+/* 流程展示 */
+.process-section {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
 }
 
 .process-flow {
@@ -1196,10 +1206,11 @@ onUnmounted(() => {
 
 /* 结果展示 */
 .result-section {
-  height: fit-content;
+  height: 100%;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  overflow-y: auto;
 }
 
 .running-indicator,
@@ -1249,6 +1260,9 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  max-height: calc(100vh - 400px);
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .result-item {
