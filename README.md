@@ -49,13 +49,15 @@ npm install
 # 启动前端开发服务器
 npm run dev
 
-# 启动后端决策引擎（可选，需要 conda 环境）
+# 启动后端决策引擎（包含自动启动无人机模拟器）
 conda activate sky
 cd backend
 python main.py
 ```
 
 后端服务默认运行在 `http://localhost:8000`，前端会自动代理 API 请求。
+
+> **注意**：后端启动时会自动运行无人机模拟器，每2秒更新一次 `public/data/uav-feed.json`，无需手动运行 `scripts/uav_simulator.py`。
 
 ## 无人机实时数据
 
@@ -121,11 +123,12 @@ src/
     └── geo.js                  # 距离/包含判断/多边形工具
 
 backend/                         # 多智能体决策引擎后端
-├── main.py                     # FastAPI 入口
+├── main.py                     # FastAPI 入口（含自动启动无人机模拟器）
 ├── engine.py                   # 决策引擎核心
 ├── database.py                 # SQLite 数据库操作
 ├── schemas.py                  # Pydantic 数据模型
-├── config.py                    # 配置管理
+├── config.py                   # 配置管理
+├── uav_simulator.py            # 无人机轨迹模拟器
 ├── agents/                     # 智能体实现
 │   ├── base.py                 # 智能体基类
 │   ├── efficiency.py           # 效率型智能体

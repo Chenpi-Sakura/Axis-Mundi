@@ -5,6 +5,7 @@ FastAPI 入口
 import asyncio
 import json
 import uuid
+import threading
 from datetime import datetime
 from typing import List, Optional
 from contextlib import asynccontextmanager
@@ -28,14 +29,41 @@ from database import (
 )
 from engine import DecisionEngine
 
+# 导入无人机模拟器
+try:
+    import uav_simulator
+    UAV_SIMULATOR_AVAILABLE = True
+except ImportError:
+    UAV_SIMULATOR_AVAILABLE = False
+    print("[Config] UAV 模拟器未找到，跳过自动启动")
+
 # SSE 事件订阅者存储
 sse_subscribers = {}
+
+# UAV 模拟器控制
+uav_simulator_thread = None
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
     print("[API] 天枢决策引擎启动")
+    
+    # 自动启动无人机模拟器
+    if UAV_SIMULATOR_AVAILABLE:
+        def run_uav_simulator():
+            import sys
+            sys.argv = ['uav_simulator', '--interval', '2.0']  # 每2秒更新一次
+            try:
+                uav_simulator.main()
+            except KeyboardInterrupt:
+                pass
+        
+        uav_simulator_thread = threading.Thread(target=run_uav_simulator, daemon=True)
+        uav_simulator_thread.start()
+        print("[API] 🚁 无人机模拟器已自动启动")
+    
     yield
+    
     print("[API] 天枢决策引擎关闭")
 
 # 创建 FastAPI 应用
