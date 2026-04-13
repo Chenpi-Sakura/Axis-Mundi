@@ -4,6 +4,7 @@ import FlightPlan from '../components/FlightPlan.vue'
 import AccidentWarning from '../components/AccidentWarning.vue'
 import DataCenter from '../components/DataCenter.vue'
 import NoFlyZoneManager from '../components/NoFlyZoneManager.vue'
+import DecisionPanel from '../components/DecisionPanel.vue'
 
 const routes = [
   {
@@ -30,6 +31,11 @@ const routes = [
     path: '/no-fly-zones',
     name: 'NoFlyZoneManager',
     component: NoFlyZoneManager
+  },
+  {
+    path: '/decision',
+    name: 'DecisionPanel',
+    component: DecisionPanel
   }
 ]
 

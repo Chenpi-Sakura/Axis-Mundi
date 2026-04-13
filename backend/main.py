@@ -1,0 +1,310 @@
+"""
+天枢地轴 - 多智能体决策引擎 API
+FastAPI 入口
+"""
+import asyncio
+import json
+import uuid
+from datetime import datetime
+from typing import List, Optional
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from sse_starlette.sse import EventSourceResponse
+
+from schemas import (
+    DecisionStartRequest, 
+    DecisionStartResponse, 
+    DecisionResult,
+    DecisionHistoryItem,
+    AgentPlan
+)
+from database import (
+    get_decision, 
+    get_decision_history,
+    delete_decision
+)
+from engine import DecisionEngine
+
+# SSE 事件订阅者存储
+sse_subscribers = {}
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """应用生命周期管理"""
+    print("[API] 天枢决策引擎启动")
+    yield
+    print("[API] 天枢决策引擎关闭")
+
+# 创建 FastAPI 应用
+app = FastAPI(
+    title="天枢决策引擎 API",
+    description="多智能体协作决策系统，支持流式输出",
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+# 配置 CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 全局引擎实例
+engine = DecisionEngine()
+
+# SSE 事件存储（每个决策 ID 对应一个队列）
+decision_events = {}
+
+
+async def event_generator(decision_id: str):
+    """SSE 事件生成器"""
+    queue = asyncio.Queue()
+    decision_events[decision_id] = queue
+    
+    try:
+        # 发送初始连接成功事件
+        yield {
+            "event": "connected",
+            "data": json.dumps({"decision_id": decision_id, "status": "connected"})
+        }
+        
+        # 持续等待并发送事件
+        while True:
+            try:
+                # 设置超时，等待新事件
+                event = await asyncio.wait_for(queue.get(), timeout=30.0)
+                
+                yield {
+                    "event": event.get('event', 'message'),
+                    "data": json.dumps(event.get('data', {}), ensure_ascii=False)
+                }
+                
+                # 如果收到完成或错误事件，退出
+                if event.get('event') in ['completed', 'error']:
+                    break
+                    
+            except asyncio.TimeoutError:
+                # 发送心跳
+                yield {
+                    "event": "heartbeat",
+                    "data": json.dumps({"timestamp": datetime.now().isoformat()})
+                }
+    finally:
+        # 清理
+        if decision_id in decision_events:
+            del decision_events[decision_id]
+
+
+@app.get("/")
+async def root():
+    """根路径"""
+    return {
+        "name": "天枢决策引擎",
+        "version": "1.0.0",
+        "status": "running"
+    }
+
+
+@app.get("/health")
+async def health_check():
+    """健康检查"""
+    return {"status": "healthy"}
+
+
+@app.post("/api/decision/start", response_model=DecisionStartResponse)
+async def start_decision(request: DecisionStartRequest):
+    """
+    启动新的决策流程
+    
+    - **scenario**: 决策场景描述（必填）
+    - **context_data**: 上下文数据（可选），包含 uav_data、accident_data、no_fly_zones 等
+    """
+    decision_id = f"dec_{uuid.uuid4().hex[:12]}"
+    
+    # 创建任务
+    async def run_decision_task():
+        async def progress_callback(event):
+            if decision_id in decision_events:
+                await decision_events[decision_id].put(event)
+        
+        await engine.run(
+            decision_id=decision_id,
+            scenario=request.scenario,
+            context_data=request.context_data,
+            progress_callback=progress_callback
+        )
+    
+    # 异步执行决策（不等待完成）
+    asyncio.create_task(run_decision_task())
+    
+    return DecisionStartResponse(
+        decision_id=decision_id,
+        status="running",
+        message=f"决策已启动，ID: {decision_id}，使用 SSE 流式订阅获取进度"
+    )
+
+
+@app.get("/api/decision/{decision_id}/stream")
+async def stream_decision(decision_id: str):
+    """
+    SSE 流式订阅决策进度
+    
+    实时接收以下事件：
+    - connected: 连接成功
+    - phase: 阶段切换（initial/debate/evaluation）
+    - agent_initial: 某个智能体生成初始方案
+    - debate_start: 开始辩论
+    - agent_revised: 某个智能体修订方案
+    - completed: 决策完成
+    - error: 发生错误
+    - heartbeat: 心跳保活
+    """
+    # 检查决策是否存在
+    decision = get_decision(decision_id)
+    if not decision:
+        raise HTTPException(status_code=404, detail="决策不存在")
+    
+    return EventSourceResponse(event_generator(decision_id))
+
+
+@app.get("/api/decision/{decision_id}", response_model=DecisionResult)
+async def get_decision_result(decision_id: str):
+    """
+    获取决策结果
+    
+    返回完整的决策结果，包括：
+    - 初始方案
+    - 修订方案
+    - 排名结果
+    """
+    decision = get_decision(decision_id)
+    if not decision:
+        raise HTTPException(status_code=404, detail="决策不存在")
+    
+    # 解析 JSON 字段
+    initial_plans = {}
+    revised_plans = {}
+    top_plans = []
+    full_ranking = []
+    
+    if decision.get('initial_plans'):
+        try:
+            initial_plans = json.loads(decision['initial_plans'])
+        except:
+            pass
+    
+    if decision.get('revised_plans'):
+        try:
+            revised_plans = json.loads(decision['revised_plans'])
+        except:
+            pass
+    
+    if decision.get('top_plans'):
+        try:
+            top_plans = json.loads(decision['top_plans'])
+        except:
+            pass
+    
+    if decision.get('full_ranking'):
+        try:
+            full_ranking = json.loads(decision['full_ranking'])
+        except:
+            pass
+    
+    return DecisionResult(
+        decision_id=decision_id,
+        scenario=decision.get('scenario', ''),
+        status=decision.get('status', 'unknown'),
+        initial_plans=initial_plans,
+        revised_plans=revised_plans,
+        top_plans=top_plans,
+        full_ranking=full_ranking,
+        error_message=decision.get('error_message')
+    )
+
+
+@app.get("/api/decision/history", response_model=List[DecisionHistoryItem])
+async def list_decision_history(limit: int = 20, offset: int = 0):
+    """
+    获取决策历史列表
+    
+    - **limit**: 每页数量，默认 20
+    - **offset**: 偏移量，默认 0
+    """
+    history = get_decision_history(limit=limit, offset=offset)
+    return [DecisionHistoryItem(
+        id=h['id'],
+        scenario=h['scenario'][:100] + '...' if len(h.get('scenario', '')) > 100 else h.get('scenario', ''),
+        status=h['status'],
+        created_at=h['created_at']
+    ) for h in history]
+
+
+@app.delete("/api/decision/{decision_id}")
+async def remove_decision(decision_id: str):
+    """
+    删除决策记录
+    """
+    if not get_decision(decision_id):
+        raise HTTPException(status_code=404, detail="决策不存在")
+    
+    delete_decision(decision_id)
+    return {"message": "删除成功"}
+
+
+@app.post("/api/decision/{decision_id}/rerun")
+async def rerun_decision(decision_id: str):
+    """
+    重新运行一个决策（使用相同的数据）
+    """
+    decision = get_decision(decision_id)
+    if not decision:
+        raise HTTPException(status_code=404, detail="决策不存在")
+    
+    # 解析上下文数据
+    context_data = {}
+    if decision.get('context_data'):
+        try:
+            context_data = json.loads(decision['context_data'])
+        except:
+            pass
+    
+    new_decision_id = f"dec_{uuid.uuid4().hex[:12]}"
+    
+    async def run_decision_task():
+        async def progress_callback(event):
+            if new_decision_id in decision_events:
+                await decision_events[new_decision_id].put(event)
+        
+        await engine.run(
+            decision_id=new_decision_id,
+            scenario=decision['scenario'],
+            context_data=context_data,
+            progress_callback=progress_callback
+        )
+    
+    asyncio.create_task(run_decision_task())
+    
+    return DecisionStartResponse(
+        decision_id=new_decision_id,
+        status="running",
+        message=f"决策已重新启动，ID: {new_decision_id}"
+    )
+
+
+# 开发服务器入口
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=True,
+        log_level="info"
+    )

@@ -69,7 +69,12 @@ const navigationItems = [
     description: '查看事件并发给全局 AI'
   },
   {
- path: '/data-center',
+    path: '/decision',
+    label: '智能决策',
+    description: '多智能体协作推演优选方案'
+  },
+  {
+    path: '/data-center',
     label: '数据中心',
     description: '平台概览与历史统计看板'
   },
