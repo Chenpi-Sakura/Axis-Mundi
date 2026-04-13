@@ -38,3 +38,4 @@ venv/
 env/
 .venv/
  REPLACE
+public/data/uav-feed.json
