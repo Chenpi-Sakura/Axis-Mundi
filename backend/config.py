@@ -23,7 +23,7 @@ MODEL_NAME = os.getenv('VITE_AI_MODEL', 'MiniMax-M2.5')
 USE_REAL_AI = bool(REAL_AI_URL and REAL_AI_KEY)
 
 # 数据库路径
-DB_PATH = Path(__file__).parent / 'decisions.db'
+DB_PATH = Path(__file__).parent / 'db' / 'decisions.db'
 
 # 默认权重配置
 DEFAULT_WEIGHTS = {
