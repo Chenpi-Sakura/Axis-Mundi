@@ -1,11 +1,12 @@
 <template>
   <div class="flight-plan-page">
+    <div class="page-container">
     <div class="page-header">
       <div>
         <h2>飞行规划</h2>
         <p>这里展示本地 JSON 轮询得到的实时无人机机群状态，可直接跳转到地图或交给 AI 分析。</p>
       </div>
-      <button class="primary-button" @click="askFleetToAi">请 AI 评估机群</button>
+      <button class="ai-button" @click="askFleetToAi">天枢分析</button>
     </div>
 
     <div class="summary-grid">
@@ -101,6 +102,7 @@
         </div>
       </article>
     </div>
+    </div>
   </div>
 </template>
 
@@ -188,6 +190,26 @@ function askFleetToAi() {
 </script>
 
 <style scoped>
+.page-container {
+  width: 70%;
+  margin: 0 auto;
+}
+
+.ai-button {
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: #3b82f6;
+  color: #ffffff;
+  font-size: 16px;
+  border: none;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.ai-button:hover {
+  background: #2563eb;
+}
+
 .flight-plan-page {
   height: 100%;
   padding: 26px;
@@ -200,6 +222,7 @@ function askFleetToAi() {
 .card-footer {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 16px;
 }
 

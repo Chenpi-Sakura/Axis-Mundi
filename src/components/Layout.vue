@@ -64,24 +64,24 @@ const navigationItems = [
     description: '查看实时无人机与任务状态'
   },
   {
-    path: '/accident-warning',
-    label: '事故告警',
-    description: '查看事件并发给全局 AI'
-  },
-  {
     path: '/decision',
     label: '智能决策',
     description: '多智能体协作推演优选方案'
   },
   {
     path: '/data-center',
-    label: '数据中心',
+    label: '运营中心',
     description: '平台概览与历史统计看板'
   },
   {
     path: '/no-fly-zones',
     label: '禁飞管理',
     description: '统一查看与编辑限制空域'
+  },
+  {
+    path: '/law-database',
+    label: '法规数据库',
+    description: 'SOP与法律法规检索查询'
   }
 ]
 

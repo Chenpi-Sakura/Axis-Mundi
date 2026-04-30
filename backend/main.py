@@ -16,18 +16,38 @@ from fastapi.responses import StreamingResponse
 from sse_starlette.sse import EventSourceResponse
 
 from schemas import (
-    DecisionStartRequest, 
-    DecisionStartResponse, 
+    DecisionStartRequest,
+    DecisionStartResponse,
     DecisionResult,
     DecisionHistoryItem,
     AgentPlan
 )
 from database import (
-    get_decision, 
+    get_decision,
     get_decision_history,
     delete_decision
 )
 from engine import DecisionEngine
+from law_database import (
+    init_database,
+    init_sample_data,
+    search_regulations,
+    search_sops,
+    get_regulation_by_id,
+    get_sop_by_id,
+    get_regulation_categories,
+    get_sop_categories,
+    get_departments,
+    count_regulations,
+    count_sops
+)
+from law_schemas import (
+    RegulationItem,
+    RegulationDetail,
+    SopItem,
+    SopDetail,
+    SearchResponse
+)
 
 # 导入无人机模拟器
 try:
@@ -47,7 +67,11 @@ uav_simulator_thread = None
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
     print("[API] 天枢决策引擎启动")
-    
+
+    # 初始化法规数据库
+    init_database()
+    init_sample_data()
+
     # 自动启动无人机模拟器
     if UAV_SIMULATOR_AVAILABLE:
         def run_uav_simulator():
@@ -357,3 +381,114 @@ if __name__ == "__main__":
         reload=True,
         log_level="info"
     )
+
+
+# ============== 法律法规数据库 API ==============
+
+@app.get("/api/laws/regulations", response_model=SearchResponse)
+async def list_regulations(
+    keyword: Optional[str] = None,
+    category: Optional[str] = None,
+    fuzzy: bool = False,
+    limit: int = 20,
+    offset: int = 0
+):
+    """
+    搜索法规列表
+
+    - **keyword**: 搜索关键词
+    - **category**: 法规分类
+    - **fuzzy**: 是否模糊搜索（启用后搜索标题、关键词、内容）
+    - **limit**: 每页数量
+    - **offset**: 偏移量
+    """
+    items = search_regulations(
+        keyword=keyword,
+        category=category,
+        fuzzy=fuzzy,
+        limit=limit,
+        offset=offset
+    )
+    total = count_regulations(keyword=keyword, category=category, fuzzy=fuzzy)
+    return SearchResponse(
+        items=[RegulationItem(**item) for item in items],
+        total=total,
+        limit=limit,
+        offset=offset
+    )
+
+
+@app.get("/api/laws/regulations/{reg_id}", response_model=RegulationDetail)
+async def get_regulation(reg_id: int):
+    """
+    获取法规详情
+
+    - **reg_id**: 法规ID
+    """
+    regulation = get_regulation_by_id(reg_id)
+    if not regulation:
+        raise HTTPException(status_code=404, detail="法规不存在")
+    return RegulationDetail(**regulation)
+
+
+@app.get("/api/laws/sops", response_model=SearchResponse)
+async def list_sops(
+    keyword: Optional[str] = None,
+    category: Optional[str] = None,
+    department: Optional[str] = None,
+    fuzzy: bool = False,
+    limit: int = 20,
+    offset: int = 0
+):
+    """
+    搜索SOP列表
+
+    - **keyword**: 搜索关键词
+    - **category**: SOP分类
+    - **department**: 所属部门
+    - **fuzzy**: 是否模糊搜索
+    - **limit**: 每页数量
+    - **offset**: 偏移量
+    """
+    items = search_sops(
+        keyword=keyword,
+        category=category,
+        department=department,
+        fuzzy=fuzzy,
+        limit=limit,
+        offset=offset
+    )
+    total = count_sops(keyword=keyword, category=category, department=department, fuzzy=fuzzy)
+    return SearchResponse(
+        items=[SopItem(**item) for item in items],
+        total=total,
+        limit=limit,
+        offset=offset
+    )
+
+
+@app.get("/api/laws/sops/{sop_id}", response_model=SopDetail)
+async def get_sop(sop_id: int):
+    """
+    获取SOP详情
+
+    - **sop_id**: SOP ID
+    """
+    sop = get_sop_by_id(sop_id)
+    if not sop:
+        raise HTTPException(status_code=404, detail="SOP不存在")
+    return SopDetail(**sop)
+
+
+@app.get("/api/laws/categories")
+async def get_law_categories():
+    """
+    获取所有分类
+
+    返回法规分类和SOP分类列表
+    """
+    return {
+        "regulation_categories": get_regulation_categories(),
+        "sop_categories": get_sop_categories(),
+        "departments": get_departments()
+    }

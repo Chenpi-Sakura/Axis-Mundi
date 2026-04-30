@@ -1,5 +1,6 @@
 <template>
   <div class="zone-page">
+    <div class="page-container">
     <div class="page-header">
       <div>
         <h2>禁飞管理</h2>
@@ -106,6 +107,7 @@
         </div>
         <div ref="mapContainer" class="map-container"></div>
       </section>
+    </div>
     </div>
   </div>
 </template>
@@ -448,6 +450,11 @@ function deleteSelectedZone() {
 </script>
 
 <style scoped>
+.page-container {
+  width: 70%;
+  margin: 0 auto;
+}
+
 .zone-page {
   height: 100%;
   padding: 24px;

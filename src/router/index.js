@@ -1,10 +1,10 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import AirspaceQuery from '../components/AirspaceQuery.vue'
 import FlightPlan from '../components/FlightPlan.vue'
-import AccidentWarning from '../components/AccidentWarning.vue'
-import DataCenter from '../components/DataCenter.vue'
+import OperationCenter from '../components/OperationCenter.vue'
 import NoFlyZoneManager from '../components/NoFlyZoneManager.vue'
 import DecisionPanel from '../components/DecisionPanel.vue'
+import LawDatabase from '../components/LawDatabase.vue'
 
 const routes = [
   {
@@ -18,14 +18,9 @@ const routes = [
     component: FlightPlan
   },
   {
-    path: '/accident-warning',
-    name: 'AccidentWarning',
-    component: AccidentWarning
-  },
-  {
     path: '/data-center',
-    name: 'DataCenter',
-    component: DataCenter
+    name: 'OperationCenter',
+    component: OperationCenter
   },
   {
     path: '/no-fly-zones',
@@ -36,6 +31,11 @@ const routes = [
     path: '/decision',
     name: 'DecisionPanel',
     component: DecisionPanel
+  },
+  {
+    path: '/law-database',
+    name: 'LawDatabase',
+    component: LawDatabase
   }
 ]
 

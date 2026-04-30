@@ -168,10 +168,12 @@
             </div>
             
             <!-- 连接线 -->
-            <div class="connector" :class="{ active: currentPhase === 'debate' || isCompleted }"></div>
+            <div class="connector" :class="{ active: (currentPhase === 'debate' && !isCompleted) || isCompleted }">
+              <span class="arrow">↓</span>
+            </div>
             
             <!-- 阶段 2: 辩论修订 -->
-            <div class="phase" :class="{ active: currentPhase === 'debate' || isCompleted }">
+            <div class="phase" :class="{ active: currentPhase === 'debate' && !isCompleted }">
               <div class="phase-header">
                 <span class="phase-num">2</span>
                 <span class="phase-title">交叉质询与修订</span>
@@ -193,7 +195,9 @@
             </div>
             
             <!-- 连接线 -->
-            <div class="connector" :class="{ active: currentPhase === 'evaluation' || isCompleted }"></div>
+            <div class="connector" :class="{ active: (currentPhase === 'evaluation' && !isCompleted) || isCompleted }">
+              <span class="arrow">↓</span>
+            </div>
             
             <!-- 阶段 3: 评估排序 -->
             <div class="phase" :class="{ active: currentPhase === 'evaluation' || isCompleted }">
@@ -1113,15 +1117,23 @@ onUnmounted(() => {
 }
 
 .connector {
-  height: 16px;
-  margin: 0 40px;
-  border-left: 2px dashed #d1d5db;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 24px;
+  margin: auto 40px;
   transition: all 0.3s;
 }
 
-.connector.active {
-  border-left-color: #3071f2;
-  background: linear-gradient(to bottom, rgba(48, 113, 242, 0.1), transparent);
+.connector .arrow {
+  font-size: 18px;
+  color: #d1d5db;
+  transition: all 0.3s;
+}
+
+.connector.active .arrow {
+  color: #3071f2;
+  transform: scale(1.2);
 }
 
 .weights-info {
