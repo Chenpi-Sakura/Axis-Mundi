@@ -39,3 +39,4 @@ env/
 .venv/
  REPLACE
 public/data/uav-feed.json
+backend/db/*.db

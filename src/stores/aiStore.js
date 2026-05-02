@@ -209,7 +209,7 @@ export async function sendAiMessage(content, options = {}) {
 }
 
 export function sendAiContext(context) {
-  return sendAiMessage(context.prompt, { context })
+  return sendAiMessageStream(context.prompt, { context })
 }
 
 export function getAiModeNote() {
