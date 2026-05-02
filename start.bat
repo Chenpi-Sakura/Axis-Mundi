@@ -17,6 +17,7 @@ echo [OK] Sky environment activated
 
 echo.
 echo [2/5] Installing dependencies...
+call npm install
 cd /d "%~dp0backend"
 pip install -r requirements.txt
 if errorlevel 1 (
