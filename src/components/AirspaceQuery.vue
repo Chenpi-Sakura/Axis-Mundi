@@ -5,34 +5,45 @@
 
       <section class="floating-card search-panel" :style="{ left: searchPanelLeft }">
         <form class="search-form" @submit.prevent="handleSearch">
-          <input
-            :value="airspaceState.keyword"
-            class="search-input"
-            type="text"
-            placeholder="搜索地点、道路、地标或事故位置"
-            @input="setAirspaceKeyword($event.target.value)"
-          >
+          <div class="search-input-wrapper">
+            <input
+              :value="airspaceState.keyword"
+              class="search-input"
+              type="text"
+              placeholder="搜索地点、道路、地标或事故位置"
+              @input="handleInput($event.target.value)"
+              @keydown.down.prevent="navigateSuggestion(1)"
+              @keydown.up.prevent="navigateSuggestion(-1)"
+              @keydown.enter.prevent="confirmSuggestion()"
+              @keydown.esc="clearSuggestions"
+              @blur="onInputBlur"
+              @focus="onInputFocus"
+            >
+            <button v-if="airspaceState.keyword" class="clear-search-btn" type="button" @click="clearSearch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
           <button class="primary-button" :disabled="airspaceState.loading">
             {{ airspaceState.loading ? '搜索中...' : '搜索' }}
           </button>
         </form>
 
-        <div class="search-actions">
+        <div v-if="suggestions.length > 0" class="suggestions-dropdown">
           <button
-            v-if="airspaceState.location"
-            class="ghost-button"
+            v-for="(s, idx) in suggestions"
+            :key="s.id || s.name"
+            :class="['suggestion-item', { active: activeSuggestionIdx === idx }]"
             type="button"
-            @click="showSearchDetails = !showSearchDetails"
+            @mousedown.prevent="selectSuggestion(s)"
           >
-            {{ showSearchDetails ? '收起地点状态' : '展开地点状态' }}
-          </button>
-          <button
-            v-if="airspaceState.location"
-            class="primary-button ghost-ai"
-            type="button"
-            @click="sendLocationToAi"
-          >
-            交给 AI
+            <i class="ph ph-map-pin"></i>
+            <div class="suggestion-text">
+              <strong>{{ s.name }}</strong>
+              <span>{{ s.address || s.district }}</span>
+            </div>
           </button>
         </div>
 
@@ -40,40 +51,61 @@
         <p v-else-if="airspaceState.error" class="error-text">{{ airspaceState.error }}</p>
         
 
-        <div v-if="showSearchDetails && airspaceState.location" class="search-details">
+        <div v-if="airspaceState.location" class="search-details">
           <div class="details-header">
             <div>
               <strong>{{ airspaceState.location.keyword }}</strong>
               <span>{{ airspaceState.location.address || airspaceState.location.district }}</span>
             </div>
-            <span class="status-chip">{{ airspaceAssessment.title }}</span>
+            <button
+              class="primary-button ghost-ai"
+              type="button"
+              @click="sendLocationToAi"
+            >
+              天枢分析
+            </button>
           </div>
 
-          <div :class="['assessment-card', airspaceAssessment.level]">
-            <p>{{ airspaceAssessment.description }}</p>
-          </div>
-
+          <template v-if="showSearchDetails">
           <div v-if="airspaceState.weather" class="weather-grid">
-            <div>
-              <span>天气</span>
-              <strong>{{ airspaceState.weather.condition }}</strong>
+            <div class="weather-row">
+              <div class="weather-item">
+                <svg class="weather-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="4"/>
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                </svg>
+                <span>天气</span>
+                <strong>{{ airspaceState.weather.condition }}</strong>
+              </div>
+              <div class="weather-item">
+                <svg class="weather-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>
+                </svg>
+                <span>气温</span>
+                <strong>{{ airspaceState.weather.temperature }}</strong>
+              </div>
             </div>
-            <div>
-              <span>气温</span>
-              <strong>{{ airspaceState.weather.temperature }}</strong>
-            </div>
-            <div>
-              <span>风力</span>
-              <strong>{{ airspaceState.weather.windLevel }}</strong>
-            </div>
-            <div>
-              <span>能见度</span>
-              <strong>{{ airspaceState.weather.visibility }}</strong>
+            <div class="weather-row">
+              <div class="weather-item">
+                <svg class="weather-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/>
+                </svg>
+                <span>风力</span>
+                <strong>{{ airspaceState.weather.windLevel }}</strong>
+              </div>
+              <div class="weather-item">
+                <svg class="weather-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <span>能见度</span>
+                <strong>{{ airspaceState.weather.visibility }}</strong>
+              </div>
             </div>
           </div>
 
           <div class="weather-advice">
-            <span>飞行建议</span>
+            <h4>飞行建议</h4>
             <p>{{ airspaceState.weather?.advice }}</p>
           </div>
 
@@ -91,6 +123,15 @@
             </div>
             <p v-else class="empty-text">附近未发现已配置限制区域。</p>
           </div>
+          </template>
+
+          <button
+            class="collapse-button full-width"
+            type="button"
+            @click="showSearchDetails = !showSearchDetails"
+          >
+            {{ showSearchDetails ? '收起地点状态' : '展开地点状态' }}
+          </button>
         </div>
       </section>
 
@@ -164,6 +205,11 @@ const mapContainer = ref(null)
 const mapError = ref('')
 const showSearchDetails = ref(Boolean(airspaceState.location))
 const isUavPanelCollapsed = ref(false)
+const suggestions = ref([])
+const isLoadingSuggestions = ref(false)
+let suggestDebounceTimer = null
+const activeSuggestionIdx = ref(-1)
+const isInputFocused = ref(false)
 
 // 搜索面板的动态 left 值，根据侧边栏状态调整
 const searchPanelLeft = computed(() => {
@@ -532,6 +578,115 @@ function waitForTimeout(message, delay = 8000) {
   })
 }
 
+function handleInput(value) {
+  setAirspaceKeyword(value)
+  activeSuggestionIdx.value = -1
+
+  if (suggestDebounceTimer) {
+    clearTimeout(suggestDebounceTimer)
+  }
+
+  if (!value.trim()) {
+    suggestions.value = []
+    return
+  }
+
+  suggestDebounceTimer = setTimeout(() => {
+    fetchSuggestions(value)
+  }, 280)
+}
+
+function fetchSuggestions(keyword) {
+  if (!placeSearch) {
+    return
+  }
+
+  isLoadingSuggestions.value = true
+
+  placeSearch.search(keyword, (status, result) => {
+    isLoadingSuggestions.value = false
+
+    if (status !== 'complete' || !result?.poiList?.pois?.length) {
+      suggestions.value = []
+      return
+    }
+
+    suggestions.value = result.poiList.pois.slice(0, 8).map((poi) => ({
+      id: poi.id,
+      name: poi.name,
+      address: [poi.pname, poi.cityname, poi.adname, poi.address].filter(Boolean).join(' '),
+      district: [poi.pname, poi.cityname, poi.adname].filter(Boolean).join(' '),
+      center: normalizeLngLat(poi.location),
+      source: 'place-search'
+    }))
+  })
+}
+
+function selectSuggestion(s) {
+  setAirspaceKeyword(s.name)
+  suggestions.value = []
+  activeSuggestionIdx.value = -1
+
+  setAirspaceLocation({
+    keyword: s.name,
+    address: s.address,
+    district: s.district,
+    center: s.center,
+    source: s.source
+  })
+
+  if (map) {
+    map.setZoomAndCenter(15, s.center)
+  }
+}
+
+function navigateSuggestion(dir) {
+  if (!suggestions.value.length) return
+
+  const next = activeSuggestionIdx.value + dir
+  if (next >= -1 && next < suggestions.value.length) {
+    activeSuggestionIdx.value = next
+  }
+}
+
+function confirmSuggestion() {
+  if (activeSuggestionIdx.value >= 0 && suggestions.value[activeSuggestionIdx.value]) {
+    selectSuggestion(suggestions.value[activeSuggestionIdx.value])
+  } else {
+    handleSearch()
+  }
+}
+
+function clearSuggestions() {
+  suggestions.value = []
+  activeSuggestionIdx.value = -1
+}
+
+function clearSearch() {
+  setAirspaceKeyword('')
+  suggestions.value = []
+  activeSuggestionIdx.value = -1
+  showSearchDetails.value = false
+  airspaceState.location = null
+  airspaceState.weather = null
+}
+
+function onInputFocus() {
+  isInputFocused.value = true
+  if (suggestions.value.length > 0) {
+    clearTimeout(suggestDebounceTimer)
+    fetchSuggestions(airspaceState.keyword)
+  }
+}
+
+function onInputBlur() {
+  isInputFocused.value = false
+  setTimeout(() => {
+    suggestions.value = []
+    activeSuggestionIdx.value = -1
+  }, 200)
+}
+
 async function resolveSearchResult(keyword) {
   const placeMatch = await searchByPlace(keyword)
   if (placeMatch) {
@@ -632,21 +787,122 @@ function goToNoFlyZones() {
 .search-form {
   display: flex;
   gap: 10px;
+  position: relative;
+}
+
+.suggestions-dropdown {
+  position: absolute;
+  top: calc(100% - 4px);
+  left: 14px;
+  right: 14px;
+  background: #fff;
+  border: 1px solid var(--panel-border);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(20, 50, 89, 0.14);
+  z-index: 100;
+  overflow: hidden;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.suggestion-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  border-bottom: 1px solid rgba(137, 194, 217, 0.2);
+  transition: background 0.15s;
+}
+
+.suggestion-item:last-child {
+  border-bottom: none;
+}
+
+.suggestion-item:hover,
+.suggestion-item.active {
+  background: rgba(48, 113, 242, 0.08);
+}
+
+.suggestion-item i {
+  font-size: 16px;
+  color: #3071F2;
+  flex-shrink: 0;
+}
+
+.suggestion-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.suggestion-text strong {
+  font-size: 14px;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.suggestion-text span {
+  font-size: 12px;
+  color: var(--text-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-input-wrapper {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
 }
 
 .search-input {
-  flex: 1;
-  padding: 12px 14px;
+  width: 100%;
+  padding: 12px 38px 12px 14px;
   border: 1px solid var(--panel-border);
   border-radius: 16px;
   background: #f8fbff;
   color: var(--text-main);
+  box-sizing: border-box;
 }
 
-.search-actions {
+.clear-search-btn {
+  position: absolute;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--text-subtle);
+  cursor: pointer;
+  border-radius: 50%;
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+.clear-search-btn svg {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.clear-search-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--text-main);
+}
+
+.collapse-button.full-width {
+  width: 100%;
   margin-top: 12px;
 }
 
@@ -733,27 +989,69 @@ function goToNoFlyZones() {
   background: rgba(248, 251, 255, 0.96);
 }
 
-.weather-grid div,
-.weather-advice,
-.zone-item,
-.selected-uav-card {
+.weather-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding: 12px;
   border-radius: 18px;
   background: rgba(248, 251, 255, 0.96);
 }
 
-.weather-grid span,
-.weather-grid strong {
-  display: block;
+.weather-row {
+  display: flex;
+  gap: 8px;
 }
 
-.weather-grid strong {
-  margin-top: 6px;
+.weather-icon {
+  width: 16px;
+  height: 16px;
+  color: #3071F2;
+  flex-shrink: 0;
+}
+
+.weather-item {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 12px;
+}
+
+.weather-item span {
+  font-size: 13px;
+  color: var(--text-subtle);
+}
+
+.weather-item strong {
+  font-size: 14px;
   color: var(--text-main);
+  margin-left: auto;
+}
+
+.weather-advice h4 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.weather-advice h4::before {
+  content: '';
+  display: inline-block;
+  width: 4px;
+  height: 14px;
+  background: var(--accent);
+  border-radius: 2px;
 }
 
 .weather-advice p {
-  margin-top: 6px;
+  margin: 0;
   color: var(--text-main);
   font-size: 13px;
   line-height: 1.6;
@@ -776,6 +1074,12 @@ function goToNoFlyZones() {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.zone-list {
+  background: rgba(48, 113, 242, 0.06);
+  border-radius: 14px;
+  padding: 12px;
 }
 
 .zone-item strong,
@@ -923,9 +1227,6 @@ function goToNoFlyZones() {
 }
 
 @media screen and (max-width: 1100px) {
-  .weather-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media screen and (max-width: 860px) {
@@ -960,10 +1261,6 @@ function goToNoFlyZones() {
   .panel-actions {
     flex-direction: column;
     align-items: stretch;
-  }
-
-  .weather-grid {
-    grid-template-columns: 1fr 1fr;
   }
 }
 </style>

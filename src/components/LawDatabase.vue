@@ -37,7 +37,10 @@
               @keyup.enter="handleSearch"
             />
             <button v-if="searchKeyword" class="clear-btn" @click="clearSearch">
-              <i class="ph ph-x"></i>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
             </button>
           </div>
 
@@ -155,7 +158,10 @@
             <h2>{{ detailData.title }}</h2>
           </div>
           <button class="close-btn" @click="closeDetail">
-            <i class="ph ph-x"></i>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
           </button>
         </div>
 
@@ -431,6 +437,12 @@ function goToPage(page) {
   color: var(--text-subtle);
   cursor: pointer;
   border-radius: 50%;
+}
+
+.clear-btn svg {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
 }
 
 .clear-btn:hover {
@@ -747,6 +759,12 @@ function goToPage(page) {
   cursor: pointer;
   border-radius: 50%;
   color: var(--text-subtle);
+}
+
+.close-btn svg {
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
 }
 
 .close-btn:hover {
