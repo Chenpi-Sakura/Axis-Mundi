@@ -4,3 +4,7 @@ httpx
 python-dotenv
 pydantic
 sse-starlette
+openai>=1.0.0
+numpy>=1.24.0
+pypdf>=4.0.0
+pymupdf>=1.24.0

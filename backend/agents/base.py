@@ -4,7 +4,7 @@
 import re
 import httpx
 from typing import Dict, List, Optional, Any
-from config import REAL_AI_URL, REAL_AI_KEY, MODEL_NAME, USE_REAL_AI
+from config import REAL_AI_URL, REAL_AI_KEY, MODEL_NAME, MAX_OUTPUT_TOKENS, USE_REAL_AI
 
 # Anthropic/MiniMax 格式的系统提示词
 SYSTEM_PROMPTS = {
@@ -53,6 +53,10 @@ SYSTEM_PROMPTS = {
 - 违规风险点（如有）：[列表]
 - 修正建议：[调整方案]
 - 合规评分（0-100）：[0-100的整数]
+
+【重要】引用法规时请使用以下格式：
+「根据《法规名称》(第X条)，……」
+并在方案末尾列出所引用的全部法规来源清单。
 
 注意：方案应明确引用相关法规条款，指出潜在违规风险。"""
 }
@@ -105,7 +109,7 @@ async def call_llm(messages: List[Dict], temperature: float = 0.7) -> str:
                 },
                 json={
                     'model': MODEL_NAME,
-                    'max_tokens': 1024,
+                    'max_tokens': MAX_OUTPUT_TOKENS,
                     'system': system_prompt,
                     'messages': [{'role': 'user', 'content': user_content}]
                 }
@@ -213,7 +217,7 @@ class BaseAgent:
     async def debate(self, context: str, other_plans: Dict[str, str]) -> str:
         """交叉质询与修订"""
         other_text = "\n\n".join([f"【{k}方案】\n{v}" for k, v in other_plans.items()])
-        
+
         debate_prompt = f"""【任务场景】
 {context}
 
@@ -228,6 +232,50 @@ class BaseAgent:
         messages = [
             {"role": "system", "content": self.system_prompt},
             {"role": "user", "content": debate_prompt}
+        ]
+        return await call_llm(messages)
+
+    async def vote(
+        self,
+        context: str,
+        revised_plans: Dict[str, str],
+        own_agent: str,
+        valid_choices: List[str]
+    ) -> str:
+        """
+        投票：必须从 valid_choices 中选择一个（即自己以外的其他专家方案）
+        返回投票响应文本，engine 会从中解析 VOTE: 行
+        """
+        options_text = "\n\n".join([
+            f"=== {name} 方案 ===\n{plan}"
+            for name, plan in revised_plans.items()
+            if name in valid_choices
+        ])
+
+        choices_str = " | ".join(valid_choices)
+        cn_map = {'Efficiency': '效率', 'Safety': '安全', 'Cost': '成本', 'Compliance': '合规'}
+        choices_cn = " | ".join(f"{c}({cn_map.get(c, '')})" for c in valid_choices)
+
+        vote_prompt = f"""【任务场景】
+{context}
+
+【可投票的方案】（你必须从以下 {len(valid_choices)} 个方案中选出最值得采纳的 1 个）
+{options_text}
+
+作为【{self.agent_type}】专家，请你：
+1. 用 2-3 句话简要说明你的选择理由（基于方案质量、合规性、可行性等）
+2. 在最后一行**严格**按格式输出投票对象：
+
+VOTE: <方案名>
+
+可选方案名（精确匹配，区分大小写）：{choices_str}
+中文别名：{choices_cn}
+
+注意：不能投给自己（你的身份是【{self.agent_type}】/【{cn_map.get(own_agent, '')}】）。
+"""
+        messages = [
+            {"role": "system", "content": self.system_prompt},
+            {"role": "user", "content": vote_prompt}
         ]
         return await call_llm(messages)
     

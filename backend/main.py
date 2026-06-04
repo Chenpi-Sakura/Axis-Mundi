@@ -30,7 +30,6 @@ from database import (
 from engine import DecisionEngine
 from law_database import (
     init_database,
-    init_sample_data,
     search_regulations,
     search_sops,
     get_regulation_by_id,
@@ -41,6 +40,14 @@ from law_database import (
     count_regulations,
     count_sops
 )
+from rag_knowledge import (
+    reindex_all,
+    ingest_documents_from_data_dir,
+    ingest_pdfs_from_data_dir,
+    search_similar,
+    get_connection as get_rag_conn
+)
+from config import USE_EMBEDDING
 from law_schemas import (
     RegulationItem,
     RegulationDetail,
@@ -68,9 +75,23 @@ async def lifespan(app: FastAPI):
     """应用生命周期管理"""
     print("[API] 天枢决策引擎启动")
 
-    # 初始化法规数据库
+    # 初始化法规数据库（建表 + RAG 表）
     init_database()
-    init_sample_data()
+
+    # 后台执行 PDF 摄入 + 重新索引，不阻塞 API 启动
+    def _background_ingest_and_index():
+        try:
+            result = ingest_documents_from_data_dir('data')
+            print(f"[API] 文档摄入完成: ingested={result['ingested']}, skipped={result['skipped']}")
+        except Exception as e:
+            print(f"[API] 文档摄入失败（非阻塞）: {e}")
+        try:
+            counts = reindex_all()
+            print(f"[API] RAG 索引完成: regulations={counts['regulations']}, sops={counts['sops']}, cases={counts.get('cases', 0)}")
+        except Exception as e:
+            print(f"[API] RAG 索引初始化失败（非阻塞）: {e}")
+
+    threading.Thread(target=_background_ingest_and_index, daemon=True).start()
 
     # 自动启动无人机模拟器
     if UAV_SIMULATOR_AVAILABLE:
@@ -81,13 +102,13 @@ async def lifespan(app: FastAPI):
                 uav_simulator.main()
             except KeyboardInterrupt:
                 pass
-        
+
         uav_simulator_thread = threading.Thread(target=run_uav_simulator, daemon=True)
         uav_simulator_thread.start()
         print("[API] 🚁 无人机模拟器已自动启动")
-    
+
     yield
-    
+
     print("[API] 天枢决策引擎关闭")
 
 # 创建 FastAPI 应用
@@ -282,31 +303,37 @@ async def get_decision_result(decision_id: str):
     revised_plans = {}
     top_plans = []
     full_ranking = []
-    
+    vote_tally: Dict[str, int] = {}
+
     if decision.get('initial_plans'):
         try:
             initial_plans = json.loads(decision['initial_plans'])
         except:
             pass
-    
+
     if decision.get('revised_plans'):
         try:
             revised_plans = json.loads(decision['revised_plans'])
         except:
             pass
-    
+
     if decision.get('top_plans'):
         try:
             top_plans = json.loads(decision['top_plans'])
         except:
             pass
-    
+
     if decision.get('full_ranking'):
         try:
             full_ranking = json.loads(decision['full_ranking'])
+            # 从 full_ranking 反推票数（持久化字段）
+            for item in full_ranking:
+                agent = item.get('agent')
+                if agent:
+                    vote_tally[agent] = item.get('vote_count', 0)
         except:
             pass
-    
+
     return DecisionResult(
         decision_id=decision_id,
         scenario=decision.get('scenario', ''),
@@ -315,6 +342,7 @@ async def get_decision_result(decision_id: str):
         revised_plans=revised_plans,
         top_plans=top_plans,
         full_ranking=full_ranking,
+        vote_tally=vote_tally,
         error_message=decision.get('error_message')
     )
 
@@ -491,4 +519,118 @@ async def get_law_categories():
         "regulation_categories": get_regulation_categories(),
         "sop_categories": get_sop_categories(),
         "departments": get_departments()
+    }
+
+
+# ============== RAG 检索 API ==============
+
+@app.get("/api/rag/search")
+async def rag_search(
+    query: str,
+    top_k: int = 5,
+    source_type: Optional[str] = None
+):
+    """
+    RAG 语义检索
+
+    - **query**: 检索查询
+    - **top_k**: 返回条数，默认 5
+    - **source_type**: 限定来源（regulation / sop / case），留空查全部
+    """
+    if not query or not query.strip():
+        raise HTTPException(status_code=400, detail="query 不能为空")
+
+    try:
+        items = search_similar(
+            query=query,
+            top_k=top_k,
+            source_filter=source_type,
+            include_cases=True
+        )
+    except Exception as e:
+        print(f"[API] RAG 检索错误: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+    return {
+        "query": query,
+        "top_k": top_k,
+        "source_type": source_type,
+        "total": len(items),
+        "items": items
+    }
+
+
+@app.post("/api/rag/reindex")
+async def rag_reindex():
+    """
+    手动触发 RAG 全量重新索引（同步执行，5-15s）
+    """
+    try:
+        counts = reindex_all()
+        return {"ok": True, "counts": counts}
+    except Exception as e:
+        print(f"[API] RAG reindex 错误: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/rag/ingest")
+async def rag_ingest(force: bool = False):
+    """
+    手动触发文档摄入（PDF + MD）
+
+    - **force**: True 时清空 regulations 表后重新摄入
+    """
+    try:
+        result = ingest_documents_from_data_dir('data', force=force)
+        return {
+            "ok": True,
+            "force": force,
+            "ingested": result["ingested"],
+            "skipped": result["skipped"]
+        }
+    except Exception as e:
+        print(f"[API] RAG ingest 错误: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/rag/status")
+async def rag_status():
+    """
+    RAG 知识库状态：向量、案例、文档计数
+    """
+    conn = get_rag_conn()
+    cursor = conn.cursor()
+    cursor.execute('SELECT COUNT(*) FROM chunks')
+    chunks_count = cursor.fetchone()[0]
+    cursor.execute('SELECT COUNT(*) FROM chunks WHERE source_type = "regulation"')
+    reg_chunks = cursor.fetchone()[0]
+    cursor.execute('SELECT COUNT(*) FROM chunks WHERE source_type = "sop"')
+    sop_chunks = cursor.fetchone()[0]
+    cursor.execute('SELECT COUNT(*) FROM cases')
+    cases_count = cursor.fetchone()[0]
+    conn.close()
+
+    from law_database import get_connection as get_law_conn
+    conn2 = get_law_conn()
+    cursor2 = conn2.cursor()
+    cursor2.execute('SELECT COUNT(*) FROM regulations')
+    regulations_count = cursor2.fetchone()[0]
+    cursor2.execute('SELECT COUNT(*) FROM sops')
+    sops_count = cursor2.fetchone()[0]
+    conn2.close()
+
+    return {
+        "embedding_enabled": USE_EMBEDDING,
+        "chunks": chunks_count,
+        "regulation_chunks": reg_chunks,
+        "sop_chunks": sop_chunks,
+        "cases": cases_count,
+        "regulations": regulations_count,
+        "sops": sops_count
     }

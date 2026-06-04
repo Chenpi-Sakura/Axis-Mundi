@@ -39,18 +39,24 @@ export const decisionState = reactive({
   error: '',
   
   // 流程进度
-  currentPhase: null, // initial, debate, evaluation
+  currentPhase: null, // initial, debate, voting, evaluation
   progress: {
     agentsInitial: [], // 已完成初始方案的智能体
     debateProgress: [], // 正在辩论的智能体
-    agentsRevised: []   // 已完成修订的智能体
+    agentsRevised: [],   // 已完成修订的智能体
+    votesReceived: []   // 已完成投票的智能体
   },
-  
+
   // 方案数据
   initialPlans: {},     // { agent: plan }
   revisedPlans: {},     // { agent: plan }
   topPlans: [],        // 排名前3
   fullRanking: [],     // 完整排名
+
+  // 投票数据
+  votes: {},           // { voter: choice }
+  voteTally: {},       // { agent: count }
+  voteResponses: {},   // { voter: full LLM response }
   
   // 聊天气泡消息
   messages: [],        // [{id, type, agent, content, timestamp}]
@@ -102,10 +108,12 @@ function handleSseEvent(event) {
       decisionState.currentPhase = event.data.phase
       decisionState.progress.agentsInitial = []
       decisionState.progress.agentsRevised = []
+      decisionState.progress.votesReceived = []
       // 添加阶段消息
       const phaseNames = {
         'initial': '开始生成初始方案',
         'debate': '进入交叉质询阶段',
+        'voting': '进入匿名投票环节',
         'evaluation': '评估方案并排序'
       }
       decisionState.messages.push({
@@ -162,16 +170,43 @@ function handleSseEvent(event) {
       })
       break
       
+    case 'vote':
+      decisionState.votes[event.data.voter] = event.data.choice
+      decisionState.voteResponses[event.data.voter] = event.data.response
+      if (!decisionState.progress.votesReceived.includes(event.data.voter)) {
+        decisionState.progress.votesReceived.push(event.data.voter)
+      }
+      decisionState.messages.push({
+        id: ++messageId,
+        type: 'vote',
+        agent: event.data.voter,
+        content: `【${event.data.voter}】投票给了【${event.data.choice}】专家的方案`,
+        timestamp: new Date().toLocaleTimeString('zh-CN')
+      })
+      break
+
     case 'completed':
       decisionState.status = 'completed'
       decisionState.topPlans = event.data.top_plans || []
       decisionState.fullRanking = event.data.full_ranking || []
+      decisionState.voteTally = event.data.vote_tally || {}
+      // 补全可能未收到的投票事件
+      if (event.data.votes) {
+        for (const [voter, choice] of Object.entries(event.data.votes)) {
+          if (!decisionState.votes[voter]) {
+            decisionState.votes[voter] = choice
+          }
+        }
+      }
       // 添加完成消息
+      const tallyText = Object.entries(decisionState.voteTally)
+        .map(([k, v]) => `${k}: ${v}票`)
+        .join('，')
       decisionState.messages.push({
         id: ++messageId,
         type: 'system',
         agent: '系统',
-        content: '决策完成！最终方案已选出。',
+        content: `决策完成！票数统计：${tallyText}`,
         timestamp: new Date().toLocaleTimeString('zh-CN')
       })
       // 清理订阅
@@ -228,18 +263,19 @@ export async function startNewDecision(scenario, contextData = {}) {
 export async function fetchDecisionResult(decisionId) {
   try {
     const result = await getDecisionResult(decisionId)
-    
+
     decisionState.currentDecisionId = decisionId
     decisionState.status = result.status
     decisionState.initialPlans = result.initial_plans || {}
     decisionState.revisedPlans = result.revised_plans || {}
     decisionState.topPlans = result.top_plans || []
     decisionState.fullRanking = result.full_ranking || []
-    
+    decisionState.voteTally = result.vote_tally || {}
+
     if (result.status === 'failed') {
       decisionState.error = result.error_message || '决策失败'
     }
-    
+
     return result
   } catch (error) {
     decisionState.error = error.message
@@ -309,12 +345,16 @@ export function resetDecisionState() {
   decisionState.progress = {
     agentsInitial: [],
     debateProgress: [],
-    agentsRevised: []
+    agentsRevised: [],
+    votesReceived: []
   }
   decisionState.initialPlans = {}
   decisionState.revisedPlans = {}
   decisionState.topPlans = []
   decisionState.fullRanking = []
+  decisionState.votes = {}
+  decisionState.voteTally = {}
+  decisionState.voteResponses = {}
   decisionState.messages = []
   messageId = 0
 }

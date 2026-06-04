@@ -11,6 +11,12 @@
 
 ## 快速部署（Windows）
 
+拉取项目前需配置[个人令牌](https://gitcode.com/setting/token-classic)
+
+```
+git clone https://gitcode.com/yangbuzai/sky.git
+```
+
 ### 只需执行一次：创建 Conda 环境
 
 ```bash

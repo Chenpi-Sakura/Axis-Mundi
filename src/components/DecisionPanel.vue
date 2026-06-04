@@ -166,12 +166,12 @@
                 </div>
               </div>
             </div>
-            
+
             <!-- 连接线 -->
             <div class="connector" :class="{ active: (currentPhase === 'debate' && !isCompleted) || isCompleted }">
               <span class="arrow">↓</span>
             </div>
-            
+
             <!-- 阶段 2: 辩论修订 -->
             <div class="phase" :class="{ active: currentPhase === 'debate' && !isCompleted }">
               <div class="phase-header">
@@ -193,17 +193,44 @@
                 </div>
               </div>
             </div>
-            
+
             <!-- 连接线 -->
-            <div class="connector" :class="{ active: (currentPhase === 'evaluation' && !isCompleted) || isCompleted }">
+            <div class="connector" :class="{ active: ['voting', 'evaluation'].includes(currentPhase) || isCompleted }">
               <span class="arrow">↓</span>
             </div>
-            
-            <!-- 阶段 3: 评估排序 -->
-            <div class="phase" :class="{ active: currentPhase === 'evaluation' || isCompleted }">
+
+            <!-- 阶段 3: 投票 -->
+            <div class="phase" :class="{ active: currentPhase === 'voting' || (isCompleted && Object.keys(decisionState.votes).length > 0) }">
               <div class="phase-header">
                 <span class="phase-num">3</span>
-                <span class="phase-title">加权评估与排序</span>
+                <span class="phase-title">匿名投票（不可投自己）</span>
+              </div>
+              <div class="agents-row">
+                <div
+                  v-for="agent in ['Efficiency', 'Safety', 'Cost', 'Compliance']"
+                  :key="agent"
+                  class="agent-badge"
+                  :class="{
+                    done: progress.votesReceived.includes(agent) || (isCompleted && decisionState.votes[agent]),
+                    active: currentPhase === 'voting' && !progress.votesReceived.includes(agent)
+                  }"
+                >
+                  <span class="agent-icon">{{ getAgentIcon(agent) }}</span>
+                  <span class="agent-name">{{ getAgentName(agent) }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 连接线 -->
+            <div class="connector" :class="{ active: currentPhase === 'evaluation' || isCompleted }">
+              <span class="arrow">↓</span>
+            </div>
+
+            <!-- 阶段 4: 票数排序 -->
+            <div class="phase" :class="{ active: currentPhase === 'evaluation' || isCompleted }">
+              <div class="phase-header">
+                <span class="phase-num">4</span>
+                <span class="phase-title">票数排序（平票按加权分决胜）</span>
               </div>
               <div class="weights-info">
                 <span>效率 30%</span>
@@ -320,15 +347,30 @@
                   {{ index === 0 ? '🥇' : index === 1 ? '🥈' : '🥉' }}
                 </span>
                 <span class="result-agent">{{ getAgentName(plan.agent) }} 专家</span>
-                <span class="result-score">{{ plan.total_score.toFixed(1) }}分</span>
+                <span class="vote-badge" :class="{ winner: index === 0 }">
+                  🗳️ {{ plan.vote_count || 0 }} 票
+                </span>
+                <span class="result-score" v-if="plan.total_score !== undefined">
+                  {{ plan.total_score.toFixed(1) }}分
+                </span>
               </div>
-              
+              <div v-if="plan.voted_by && plan.voted_by.length" class="voted-by-row">
+                <span class="voted-by-label">支持：</span>
+                <span
+                  v-for="voter in plan.voted_by"
+                  :key="voter"
+                  class="voter-chip"
+                >
+                  {{ getAgentName(voter) }}
+                </span>
+              </div>
+
               <div class="result-content">
                 <div class="plan-scroll-container">
                   <div class="plan-text markdown-content" v-html="renderMarkdown(plan.plan)"></div>
                 </div>
               </div>
-              
+
               <div class="score-breakdown">
                 <div class="score-item">
                   <span class="score-label">效率</span>
@@ -361,7 +403,59 @@
               </div>
             </div>
           </div>
-          
+
+          <!-- 投票详情 -->
+          <div v-if="isCompleted && Object.keys(decisionState.votes).length > 0" class="vote-detail-card">
+            <h4>
+              <span class="icon">🗳️</span>
+              投票详情
+            </h4>
+            <div class="vote-matrix">
+              <div class="vote-row vote-header">
+                <span class="vote-voter">投票人</span>
+                <span class="vote-arrow">→</span>
+                <span class="vote-target">票投给了</span>
+              </div>
+              <div
+                v-for="(choice, voter) in decisionState.votes"
+                :key="voter"
+                class="vote-row"
+              >
+                <span class="vote-voter">
+                  <span class="agent-icon">{{ getAgentIcon(voter) }}</span>
+                  {{ getAgentName(voter) }}
+                </span>
+                <span class="vote-arrow">→</span>
+                <span class="vote-target">
+                  <span class="agent-icon">{{ getAgentIcon(choice) }}</span>
+                  <strong>{{ getAgentName(choice) }}</strong>
+                </span>
+              </div>
+            </div>
+
+            <h4 class="vote-tally-title">票数统计</h4>
+            <div class="vote-bars">
+              <div
+                v-for="(count, agent) in decisionState.voteTally"
+                :key="agent"
+                class="vote-bar-row"
+              >
+                <span class="vote-bar-label">
+                  <span class="agent-icon">{{ getAgentIcon(agent) }}</span>
+                  {{ getAgentName(agent) }}
+                </span>
+                <div class="vote-bar-track">
+                  <div
+                    class="vote-bar-fill"
+                    :style="{ width: getVoteBarWidth(count) + '%' }"
+                    :class="{ winner: isTopVoted(agent) }"
+                  ></div>
+                </div>
+                <span class="vote-bar-count">{{ count }} 票</span>
+              </div>
+            </div>
+          </div>
+
           <!-- 运行中但非实时模式（备用） -->
           <div v-else-if="isRunning" class="running-indicator">
             <div class="spinner"></div>
@@ -491,6 +585,20 @@ function getAgentIcon(agent) {
   return map[agent] || '🤖'
 }
 
+function getVoteBarWidth(count) {
+  if (!count || count <= 0) return 0
+  const max = Math.max(...Object.values(decisionState.voteTally || { 0: 0 }))
+  if (max <= 0) return 0
+  return Math.max(8, (count / max) * 100)  // 至少 8% 让 0 票时仍可见
+}
+
+function isTopVoted(agent) {
+  const tally = decisionState.voteTally || {}
+  if (Object.keys(tally).length === 0) return false
+  const max = Math.max(...Object.values(tally))
+  return tally[agent] === max && max > 0
+}
+
 function getAgentClass(agent) {
   const map = {
     'Efficiency': 'efficiency',
@@ -605,14 +713,20 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr 1.5fr;
   gap: 20px;
-  height: calc(100vh - 100px);
+  align-items: start;
+}
+
+.panel-grid > * {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 /* 卡片样式 */
 .card {
   background: rgba(255, 255, 255, 0.97);
   border-radius: 20px;
-  padding: 20px;
+  padding: 16px 18px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
 }
 
@@ -620,9 +734,9 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 16px;
+  font-size: 15px;
   color: var(--text-main, #1a1a2e);
-  margin: 0 0 16px 0;
+  margin: 0 0 10px 0;
 }
 
 .card h3 .icon {
@@ -1029,16 +1143,21 @@ onUnmounted(() => {
   overflow-y: auto;
 }
 
+.process-card {
+  display: flex;
+  flex-direction: column;
+}
+
 .process-flow {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .phase {
-  padding: 12px;
+  padding: 8px 10px;
   background: #f8fafc;
-  border-radius: 12px;
+  border-radius: 10px;
   border: 2px solid transparent;
   transition: all 0.3s;
 }
@@ -1051,21 +1170,22 @@ onUnmounted(() => {
 .phase-header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
 .phase-num {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: #e5e7eb;
   color: #6b7280;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .phase.active .phase-num {
@@ -1074,28 +1194,30 @@ onUnmounted(() => {
 }
 
 .phase-title {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-main, #1a1a2e);
 }
 
 .agents-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
 }
 
 .agent-badge {
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 8px 4px;
+  padding: 3px 8px;
   background: white;
-  border-radius: 8px;
+  border-radius: 999px;
   font-size: 11px;
-  opacity: 0.6;
+  opacity: 0.55;
   transition: all 0.3s;
+  white-space: nowrap;
 }
 
 .agent-badge.done {
@@ -1120,13 +1242,13 @@ onUnmounted(() => {
   display: flex;
   justify-content: center;
   align-items: center;
-  height: 24px;
+  height: 14px;
   margin: auto 40px;
   transition: all 0.3s;
 }
 
 .connector .arrow {
-  font-size: 18px;
+  font-size: 14px;
   color: #d1d5db;
   transition: all 0.3s;
 }
@@ -1139,8 +1261,9 @@ onUnmounted(() => {
 .weights-info {
   display: flex;
   justify-content: space-around;
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-subtle, #6b7280);
+  padding: 0 4px;
 }
 
 @keyframes pulse {
@@ -1152,13 +1275,14 @@ onUnmounted(() => {
 .history-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-height: 200px;
+  gap: 6px;
+  max-height: 220px;
   overflow-y: auto;
+  padding-right: 4px;
 }
 
 .history-item {
-  padding: 10px 12px;
+  padding: 8px 10px;
   background: #f8fafc;
   border-radius: 8px;
   cursor: pointer;
@@ -1175,7 +1299,7 @@ onUnmounted(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .history-meta {
@@ -1310,6 +1434,156 @@ onUnmounted(() => {
   font-weight: 700;
   color: #3071f2;
   font-size: 18px;
+}
+
+.vote-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  background: rgba(99, 102, 241, 0.12);
+  color: #4f46e5;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-left: 8px;
+}
+.vote-badge.winner {
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35);
+}
+
+.voted-by-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  background: rgba(99, 102, 241, 0.05);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-subtle, #6b7280);
+}
+.voted-by-label {
+  font-weight: 500;
+}
+.voter-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  background: rgba(99, 102, 241, 0.15);
+  color: #4f46e5;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.vote-detail-card {
+  margin-top: 16px;
+  padding: 16px 18px;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.05) 0%, rgba(139, 92, 246, 0.05) 100%);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  border-radius: 14px;
+}
+.vote-detail-card h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  color: var(--navy, #143259);
+  margin: 0 0 12px;
+}
+.vote-tally-title {
+  margin-top: 18px !important;
+}
+
+.vote-matrix {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.vote-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: white;
+  border-radius: 10px;
+  font-size: 14px;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+}
+.vote-row.vote-header {
+  background: transparent;
+  border: none;
+  color: var(--text-subtle, #6b7280);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 4px 12px;
+}
+.vote-voter, .vote-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vote-voter {
+  min-width: 90px;
+  color: var(--text-subtle, #6b7280);
+}
+.vote-arrow {
+  color: #4f46e5;
+  font-weight: 700;
+  font-size: 16px;
+}
+.vote-target strong {
+  color: var(--navy, #143259);
+}
+
+.vote-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vote-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.vote-bar-label {
+  min-width: 80px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-subtle, #6b7280);
+  font-weight: 500;
+}
+.vote-bar-track {
+  flex: 1;
+  height: 22px;
+  background: rgba(99, 102, 241, 0.08);
+  border-radius: 11px;
+  overflow: hidden;
+}
+.vote-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 100%);
+  border-radius: 11px;
+  transition: width 0.5s ease;
+}
+.vote-bar-fill.winner {
+  background: linear-gradient(90deg, #fbbf24 0%, #f59e0b 100%);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.4);
+}
+.vote-bar-count {
+  min-width: 60px;
+  text-align: right;
+  font-weight: 600;
+  color: var(--text-main, #143259);
+  font-variant-numeric: tabular-nums;
 }
 
 .result-content {

@@ -21,6 +21,9 @@ class AgentPlan(BaseModel):
     plan: str
     scores: Dict[str, float] = {}
     total_score: float = 0.0
+    vote_count: int = 0
+    voted_by: List[str] = []
+
 
 class DecisionResult(BaseModel):
     """决策结果"""
@@ -31,6 +34,8 @@ class DecisionResult(BaseModel):
     revised_plans: Dict[str, str] = {}
     top_plans: List[AgentPlan] = []
     full_ranking: List[AgentPlan] = []
+    votes: Dict[str, str] = {}
+    vote_tally: Dict[str, int] = {}
     error_message: Optional[str] = None
 
 class SSEEvent(BaseModel):
