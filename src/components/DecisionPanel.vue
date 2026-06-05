@@ -6,9 +6,9 @@
       <p class="subtitle">融合四种专家视角，协同推演最优方案</p>
     </div>
 
-    <div class="panel-grid">
+    <div class="panel-grid" :class="{ 'input-collapsed': isRunning }">
       <!-- 左侧：输入区域 -->
-      <div class="input-section">
+      <div v-if="!isRunning" class="input-section">
         <!-- 场景输入 -->
         <div class="card scenario-card">
           <h3>
@@ -314,28 +314,21 @@
           </div>
         </div>
 
-        <!-- 优选方案卡片 -->
-        <div class="card result-card">
+        <!-- 空闲态：简洁引导（不撑高） -->
+        <div v-if="!isRunning && !isCompleted && !isFailed" class="card idle-hint">
+          <div class="idle-icon">💡</div>
+          <p>配置场景后点击"启动决策"，4 位专家的辩论过程会显示在这里</p>
+        </div>
+
+        <!-- 优选方案卡片（仅在完成时显示） -->
+        <div v-if="isCompleted" class="card result-card">
           <h3>
             <span class="icon">🏆</span>
-            {{ isCompleted ? '优选方案' : '等待决策完成' }}
+            优选方案
           </h3>
-          
-          <!-- 空闲状态 -->
-          <div v-if="!isRunning && !isCompleted && !isFailed" class="idle-indicator">
-            <div class="idle-icon">🤖</div>
-            <p>配置场景后点击"启动决策"</p>
-          </div>
-          
-          <!-- 失败状态 -->
-          <div v-else-if="isFailed" class="error-indicator">
-            <div class="error-icon">❌</div>
-            <p>决策执行失败</p>
-            <p class="error-msg">{{ decisionState.error }}</p>
-          </div>
-          
-          <!-- 完成状态：显示优选方案 -->
-          <div v-else-if="isCompleted" class="result-list">
+
+          <!-- 完成结果列表 -->
+          <div class="result-list">
             <div
               v-for="(plan, index) in decisionState.topPlans"
               :key="plan.agent"
@@ -404,36 +397,12 @@
             </div>
           </div>
 
-          <!-- 投票详情 -->
-          <div v-if="isCompleted && Object.keys(decisionState.votes).length > 0" class="vote-detail-card">
+          <!-- 票数统计 -->
+          <div v-if="Object.keys(decisionState.votes).length > 0" class="vote-detail-card">
             <h4>
               <span class="icon">🗳️</span>
-              投票详情
+              票数统计
             </h4>
-            <div class="vote-matrix">
-              <div class="vote-row vote-header">
-                <span class="vote-voter">投票人</span>
-                <span class="vote-arrow">→</span>
-                <span class="vote-target">票投给了</span>
-              </div>
-              <div
-                v-for="(choice, voter) in decisionState.votes"
-                :key="voter"
-                class="vote-row"
-              >
-                <span class="vote-voter">
-                  <span class="agent-icon">{{ getAgentIcon(voter) }}</span>
-                  {{ getAgentName(voter) }}
-                </span>
-                <span class="vote-arrow">→</span>
-                <span class="vote-target">
-                  <span class="agent-icon">{{ getAgentIcon(choice) }}</span>
-                  <strong>{{ getAgentName(choice) }}</strong>
-                </span>
-              </div>
-            </div>
-
-            <h4 class="vote-tally-title">票数统计</h4>
             <div class="vote-bars">
               <div
                 v-for="(count, agent) in decisionState.voteTally"
@@ -455,12 +424,13 @@
               </div>
             </div>
           </div>
+        </div>
 
-          <!-- 运行中但非实时模式（备用） -->
-          <div v-else-if="isRunning" class="running-indicator">
-            <div class="spinner"></div>
-            <p>智能体正在协作推演...</p>
-          </div>
+        <!-- 失败状态 -->
+        <div v-else-if="isFailed" class="card error-indicator">
+          <div class="error-icon">❌</div>
+          <p>决策执行失败</p>
+          <p class="error-msg">{{ decisionState.error }}</p>
         </div>
       </div>
     </div>
@@ -713,13 +683,22 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr 1.5fr;
   gap: 20px;
-  align-items: start;
+  align-items: stretch;
+  height: 80vh;
+  transition: grid-template-columns 0.4s ease;
 }
 
 .panel-grid > * {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+/* 决策运行中：v-if 移除 input-section 后，grid 重排为 2 列
+   - 流程 (process-section) 固定 20%
+   - 辩论/优选 (result-section) 占满剩余空间（实际约 78%） */
+.panel-grid.input-collapsed {
+  grid-template-columns: 20% 1fr;
 }
 
 /* 卡片样式 */
@@ -747,7 +726,9 @@ onUnmounted(() => {
 .chat-card {
   display: flex;
   flex-direction: column;
-  max-height: 400px;
+  max-height: 80vh;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .live-badge {
@@ -1133,19 +1114,34 @@ onUnmounted(() => {
   gap: 16px;
   overflow-y: auto;
 }
+.input-section .scenario-card,
+.input-section .context-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 
 /* 流程展示 */
 .process-section {
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   overflow-y: auto;
 }
 
 .process-card {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
+}
+.history-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .process-flow {
@@ -1343,13 +1339,13 @@ onUnmounted(() => {
 /* 结果展示 */
 .result-section {
   height: 100%;
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 16px;
   overflow-y: auto;
 }
 
-.running-indicator,
 .idle-indicator,
 .error-indicator {
   display: flex;
@@ -1359,6 +1355,27 @@ onUnmounted(() => {
   min-height: 200px;
   text-align: center;
   color: var(--text-subtle, #6b7280);
+}
+
+/* 紧凑的空闲态提示（不撑高到屏幕底） */
+.idle-hint {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  background: rgba(48, 113, 242, 0.04);
+  border: 1px dashed rgba(48, 113, 242, 0.3);
+  border-radius: 14px;
+  color: var(--text-subtle, #6b7280);
+  font-size: 14px;
+}
+.idle-hint .idle-icon {
+  font-size: 24px;
+  flex-shrink: 0;
+}
+.idle-hint p {
+  margin: 0;
+  line-height: 1.5;
 }
 
 .spinner {
@@ -1391,12 +1408,21 @@ onUnmounted(() => {
   margin-top: 8px;
 }
 
-/* 优选方案列表 */
+/* 优选方案卡片：强制 80vh，超出内部滚动 */
+.result-card {
+  height: 80vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 优选方案列表：撑满 result-card 剩余空间 */
 .result-list {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-height: calc(100vh - 400px);
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -1590,14 +1616,13 @@ onUnmounted(() => {
   margin-bottom: 12px;
 }
 
-/* 方案内容滚动容器 */
+/* 方案内容容器（不限制高度，让 result-card 内部统一滚动） */
 .plan-scroll-container {
-  max-height: 200px;
-  overflow-y: auto;
   padding: 12px;
   background: white;
   border-radius: 8px;
   border: 1px solid #e5e7eb;
+  overflow: visible;
 }
 
 .plan-text {
@@ -1656,5 +1681,15 @@ onUnmounted(() => {
   text-align: right;
   font-weight: 500;
   color: #374151;
+}
+
+/* === 决策运行态：左栏折叠 + 辩论过程撑开 === */
+.input-section {
+  overflow: hidden;
+  transition: opacity 0.3s ease;
+}
+.panel-grid.input-collapsed .input-section {
+  opacity: 0;
+  pointer-events: none;
 }
 </style>
